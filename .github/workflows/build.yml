@@ -81,7 +81,7 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: gradle
-      - uses: android-actions/setup-android@v3
+      # GitHub 的 Ubuntu 机器自带 Android SDK（ANDROID_HOME），缺的平台版本 Gradle 会自动下载
       - name: 同步网页到安卓工程
         working-directory: mobile
         run: |

@@ -267,6 +267,7 @@ function Home({ onLogout }: { onLogout: () => void }) {
         anyLightOn={totalOn > 0}
         onAway={() => setConfirmAway(true)}
         onSettings={() => setShowSettings(true)}
+        onHint={(text) => toast(text)}
       />
       {!online && (
         <div className="offline-banner" role="alert">

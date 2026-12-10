@@ -10,9 +10,10 @@ interface Props {
   anyLightOn: boolean;
   onAway: () => void;
   onSettings: () => void;
+  onHint: (text: string) => void;
 }
 
-export function TopBar({ kiosk, isMock, updatedAt, error, anyLightOn, onAway, onSettings }: Props) {
+export function TopBar({ kiosk, isMock, updatedAt, error, anyLightOn, onAway, onSettings, onHint }: Props) {
   return (
     <header className="topbar">
       <div className="topbar-title">
@@ -28,15 +29,20 @@ export function TopBar({ kiosk, isMock, updatedAt, error, anyLightOn, onAway, on
           <MoonIcon />
           <span>离家模式</span>
         </button>
-        <SettingsButton kiosk={kiosk} onOpen={onSettings} />
+        <SettingsButton kiosk={kiosk} onOpen={onSettings} onHint={onHint} />
       </div>
     </header>
   );
 }
 
-/** 中控屏模式下要长按 1.5 秒才打开设置，防止老人误触 */
-function SettingsButton({ kiosk, onOpen }: { kiosk: boolean; onOpen: () => void }) {
+/**
+ * 中控屏模式下，设置按钮要「长按 1.2 秒」或「连点三下」才打开，防止老人误触。
+ * 轻点一下会提示怎么打开。
+ */
+function SettingsButton({ kiosk, onOpen, onHint }: { kiosk: boolean; onOpen: () => void; onHint: (text: string) => void }) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const opened = useRef(false);
+  const taps = useRef<number[]>([]);
   const cancel = () => {
     if (timer.current) clearTimeout(timer.current);
     timer.current = null;
@@ -50,16 +56,30 @@ function SettingsButton({ kiosk, onOpen }: { kiosk: boolean; onOpen: () => void 
   }
   return (
     <button
-      className="topbar-btn icon quiet"
-      aria-label="设置（长按）"
-      title="长按打开设置"
+      className="topbar-btn icon quiet hold"
+      aria-label="设置（长按或连点三下）"
       onPointerDown={() => {
         cancel();
-        timer.current = setTimeout(onOpen, 1500);
+        opened.current = false;
+        timer.current = setTimeout(() => {
+          opened.current = true;
+          taps.current = [];
+          onOpen();
+        }, 1200);
       }}
       onPointerUp={cancel}
-      onPointerLeave={cancel}
       onPointerCancel={cancel}
+      onClick={() => {
+        if (opened.current) return;
+        const now = Date.now();
+        taps.current = [...taps.current.filter((t) => now - t < 1500), now];
+        if (taps.current.length >= 3) {
+          taps.current = [];
+          onOpen();
+        } else if (taps.current.length === 1) {
+          onHint('中控屏模式：长按或连点三下打开设置');
+        }
+      }}
       onContextMenu={(e) => e.preventDefault()}
     >
       <GearIcon />

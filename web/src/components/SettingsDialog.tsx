@@ -28,7 +28,7 @@ export function SettingsDialog({ settings, onChange, wakeLock, adapterLabel, isM
         <label className="switch-row">
           <span>
             <b>中控屏模式</b>
-            <small>大字大按钮、屏幕常亮、点一下自动全屏；设置按钮要长按才能打开</small>
+            <small>大字大按钮、屏幕常亮、网页版点一下自动全屏；打开后设置按钮要长按或连点三下才能打开</small>
           </span>
           <input type="checkbox" className="toggle" checked={settings.kiosk} onChange={(e) => onChange({ kiosk: e.target.checked })} />
         </label>

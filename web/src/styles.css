@@ -214,6 +214,11 @@ svg {
 .topbar-btn.quiet {
   opacity: 0.4;
 }
+/* 长按的按钮：不让系统把长按当成滑动或弹出菜单 */
+.topbar-btn.hold {
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
 .topbar-btn.away {
   color: var(--warm);
   border-color: rgba(247, 197, 159, 0.4);

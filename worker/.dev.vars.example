@@ -1,0 +1,4 @@
+# 复制成 .dev.vars 后填写，仅本地 wrangler dev 使用。不要提交 .dev.vars！
+TUYA_CLIENT_ID=
+TUYA_CLIENT_SECRET=
+APP_PASSWORD=

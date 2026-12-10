@@ -1,0 +1,350 @@
+{
+  "_说明": "设备清单。id 是 App 内部用的，不要改；tuyaDeviceId / infraredId / remoteId 等设备装好后在涂鸦开发者平台查到再填。gangs 里的 code 是开关的路号（switch_1、switch_2…）。",
+  "floors": [
+    {
+      "id": "f1",
+      "name": "一楼"
+    },
+    {
+      "id": "f2",
+      "name": "二楼"
+    },
+    {
+      "id": "f3",
+      "name": "三楼"
+    }
+  ],
+  "devices": [
+    {
+      "id": "f1-hall-a",
+      "type": "switch",
+      "name": "大厅开关 A",
+      "floor": "f1",
+      "room": "大厅",
+      "tuyaDeviceId": "",
+      "gangs": [
+        {
+          "code": "switch_1",
+          "name": "大厅灯带 1"
+        },
+        {
+          "code": "switch_2",
+          "name": "大厅灯带 2"
+        },
+        {
+          "code": "switch_3",
+          "name": "大厅灯带 3"
+        },
+        {
+          "code": "switch_4",
+          "name": "大厅灯带 4"
+        }
+      ],
+      "note": "大厅总开关 7～8 个按键，拆分方式和名称待确认"
+    },
+    {
+      "id": "f1-hall-b",
+      "type": "switch",
+      "name": "大厅开关 B",
+      "floor": "f1",
+      "room": "大厅",
+      "tuyaDeviceId": "",
+      "gangs": [
+        {
+          "code": "switch_1",
+          "name": "大厅灯带 5"
+        },
+        {
+          "code": "switch_2",
+          "name": "大厅灯带 6"
+        },
+        {
+          "code": "switch_3",
+          "name": "大厅灯带 7"
+        },
+        {
+          "code": "switch_4",
+          "name": "大厅灯带 8"
+        }
+      ],
+      "note": "大厅总开关 7～8 个按键，拆分方式和名称待确认"
+    },
+    {
+      "id": "f1-bath",
+      "type": "switch",
+      "name": "一楼卫生间开关",
+      "floor": "f1",
+      "room": "卫生间和洗浴间",
+      "tuyaDeviceId": "",
+      "gangs": [
+        {
+          "code": "switch_1",
+          "name": "卫生间"
+        },
+        {
+          "code": "switch_2",
+          "name": "洗浴间"
+        }
+      ],
+      "note": "按键数待确认"
+    },
+    {
+      "id": "f1-laundry",
+      "type": "switch",
+      "name": "洗衣间开关",
+      "floor": "f1",
+      "room": "洗衣间",
+      "tuyaDeviceId": "",
+      "gangs": [
+        {
+          "code": "switch_1",
+          "name": "洗衣间"
+        }
+      ]
+    },
+    {
+      "id": "f1-tv",
+      "type": "tv",
+      "name": "客厅电视",
+      "floor": "f1",
+      "room": "客厅",
+      "infraredId": "",
+      "remoteId": "",
+      "note": "海信智能电视，型号待确认"
+    },
+    {
+      "id": "f2-corridor",
+      "type": "switch",
+      "name": "二楼走廊开关",
+      "floor": "f2",
+      "room": "走廊",
+      "tuyaDeviceId": "",
+      "gangs": [
+        {
+          "code": "switch_1",
+          "name": "二楼走廊"
+        }
+      ]
+    },
+    {
+      "id": "f2-room1",
+      "type": "switch",
+      "name": "房间 1 开关",
+      "floor": "f2",
+      "room": "房间 1",
+      "tuyaDeviceId": "",
+      "gangs": [
+        {
+          "code": "switch_1",
+          "name": "房间 1"
+        }
+      ],
+      "note": "房间名称待确认"
+    },
+    {
+      "id": "f2-room2",
+      "type": "switch",
+      "name": "房间 2 开关",
+      "floor": "f2",
+      "room": "房间 2",
+      "tuyaDeviceId": "",
+      "gangs": [
+        {
+          "code": "switch_1",
+          "name": "房间 2"
+        }
+      ],
+      "note": "房间名称待确认"
+    },
+    {
+      "id": "f2-room3",
+      "type": "switch",
+      "name": "房间 3 开关",
+      "floor": "f2",
+      "room": "房间 3",
+      "tuyaDeviceId": "",
+      "gangs": [
+        {
+          "code": "switch_1",
+          "name": "房间 3"
+        }
+      ],
+      "note": "房间名称待确认"
+    },
+    {
+      "id": "f2-room4",
+      "type": "switch",
+      "name": "房间 4 开关",
+      "floor": "f2",
+      "room": "房间 4",
+      "tuyaDeviceId": "",
+      "gangs": [
+        {
+          "code": "switch_1",
+          "name": "房间 4"
+        }
+      ],
+      "note": "房间名称待确认"
+    },
+    {
+      "id": "f2-room5",
+      "type": "switch",
+      "name": "房间 5 开关",
+      "floor": "f2",
+      "room": "房间 5",
+      "tuyaDeviceId": "",
+      "gangs": [
+        {
+          "code": "switch_1",
+          "name": "房间 5"
+        }
+      ],
+      "note": "房间名称待确认"
+    },
+    {
+      "id": "f2-suite-bath",
+      "type": "switch",
+      "name": "套间浴室开关",
+      "floor": "f2",
+      "room": "套间浴室",
+      "tuyaDeviceId": "",
+      "gangs": [
+        {
+          "code": "switch_1",
+          "name": "浴室"
+        },
+        {
+          "code": "switch_2",
+          "name": "卫生间"
+        }
+      ],
+      "note": "在哪个房间、按键数待确认"
+    },
+    {
+      "id": "f2-public-bath",
+      "type": "switch",
+      "name": "公共卫生间开关",
+      "floor": "f2",
+      "room": "公共卫生间",
+      "tuyaDeviceId": "",
+      "gangs": [
+        {
+          "code": "switch_1",
+          "name": "公共卫生间"
+        }
+      ]
+    },
+    {
+      "id": "f2-ac-room1",
+      "type": "ac",
+      "name": "房间 1空调",
+      "floor": "f2",
+      "room": "房间 1",
+      "infraredId": "",
+      "remoteId": "",
+      "note": "所在房间待确认"
+    },
+    {
+      "id": "f2-ac-room2",
+      "type": "ac",
+      "name": "房间 2空调",
+      "floor": "f2",
+      "room": "房间 2",
+      "infraredId": "",
+      "remoteId": "",
+      "note": "所在房间待确认"
+    },
+    {
+      "id": "f2-ac-room3",
+      "type": "ac",
+      "name": "房间 3空调",
+      "floor": "f2",
+      "room": "房间 3",
+      "infraredId": "",
+      "remoteId": "",
+      "note": "所在房间待确认"
+    },
+    {
+      "id": "f2-pc",
+      "type": "pc",
+      "name": "台式电脑",
+      "floor": "f2",
+      "room": "书房",
+      "tuyaDeviceId": "",
+      "switchCode": "switch_1",
+      "offSeconds": 5,
+      "note": "所在楼层和房间待确认"
+    },
+    {
+      "id": "f3-corridor",
+      "type": "switch",
+      "name": "三楼走廊开关",
+      "floor": "f3",
+      "room": "走廊",
+      "tuyaDeviceId": "",
+      "gangs": [
+        {
+          "code": "switch_1",
+          "name": "三楼走廊"
+        }
+      ]
+    },
+    {
+      "id": "f3-bath",
+      "type": "switch",
+      "name": "三楼卫生间开关",
+      "floor": "f3",
+      "room": "卫生间和洗浴间",
+      "tuyaDeviceId": "",
+      "gangs": [
+        {
+          "code": "switch_1",
+          "name": "卫生间"
+        },
+        {
+          "code": "switch_2",
+          "name": "洗浴间"
+        }
+      ],
+      "note": "按键数待确认"
+    },
+    {
+      "id": "f3-room",
+      "type": "switch",
+      "name": "三楼房间开关",
+      "floor": "f3",
+      "room": "房间",
+      "tuyaDeviceId": "",
+      "gangs": [
+        {
+          "code": "switch_1",
+          "name": "三楼房间"
+        }
+      ]
+    },
+    {
+      "id": "f3-sunroom",
+      "type": "switch",
+      "name": "阳光房开关",
+      "floor": "f3",
+      "room": "阳光房",
+      "tuyaDeviceId": "",
+      "gangs": [
+        {
+          "code": "switch_1",
+          "name": "阳光房"
+        }
+      ]
+    },
+    {
+      "id": "f3-ac-room",
+      "type": "ac",
+      "name": "三楼房间空调",
+      "floor": "f3",
+      "room": "三楼房间",
+      "infraredId": "",
+      "remoteId": "",
+      "note": "所在房间待确认"
+    }
+  ]
+}

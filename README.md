@@ -1,1 +1,81 @@
-# smart-home
+# 我的家：家庭智能控制 App
+
+自己开发的家庭控制 App：一楼、二楼的旧安卓手机做墙上中控屏，在国外用 iPhone 远程控制。
+设备都是涂鸦生态的，通过涂鸦云开放平台（中国数据中心）控制。完整需求见 [SPEC.md](SPEC.md)。
+
+## 当前进度
+
+**第一阶段（已完成）**：界面 + 模拟数据，还没有连接真实设备。
+
+- 按楼层分页（一楼 / 二楼 / 三楼），每个标签上显示这层亮着几路灯
+- 灯：每一路单独开关、显示状态、关掉本层所有灯、离家模式（全屋关灯，需要确认）
+- 空调：开关、模式、温度、风速；显示「上次设置」，并注明红外读不到实际状态
+- 电视：开关、音量、频道、静音；显示「上次指令」
+- 电脑：显示插座状态和功率（据此推测电脑是否开着）；开机要二次确认，确认按钮会倒数几秒才能点；关机只给出远程桌面的提示
+- 中控屏模式：大字大按钮、屏幕常亮、点一下自动全屏、2 分钟没人操作自动回到本层、设置按钮要长按才能打开
+- 登录：可以选择「在这台设备上保持登录」
+- 状态轮询：默认每 5 秒刷新一次，页面切到后台时暂停
+- PWA：可以「添加到主屏幕」
+
+## 目录结构
+
+```
+shared/
+  devices.json      设备清单（楼层、房间、涂鸦 device_id、开关路号）
+  types.ts          前端和 Worker 共用的类型
+web/                前端：React + Vite + TypeScript（PWA）
+  src/adapters/     适配器：types.ts 定义接口，mock.ts 是模拟数据
+  src/components/   界面组件
+  src/hooks/        轮询、中控屏（常亮 / 全屏 / 闲置）、本机设置
+worker/             后端：Cloudflare Worker（第一阶段只有骨架）
+```
+
+## 本地预览
+
+需要 Node.js 20 以上。
+
+```bash
+cd web
+npm install
+npm run dev
+```
+
+打开终端里显示的地址（一般是 http://localhost:5173），输入任意密码登录（模拟模式）。
+同一个 Wi-Fi 下的手机可以用终端里显示的 `Network` 地址打开。
+
+- 中控屏模式：在设置里打开，或者直接打开 `http://地址/?kiosk=1&floor=f1`（二楼用 `floor=f2`）
+- 模拟数据保存在浏览器里，设置里可以「重置模拟数据」
+- 屏幕常亮需要 HTTPS 网址；本地用 http 打开时不会生效，部署到 Cloudflare Pages 后就可以
+
+Worker 骨架（可选）：
+
+```bash
+cd worker
+npm install
+npm run dev     # 打开 http://localhost:8787/api/health
+```
+
+## 部署到 Cloudflare Pages（前端）
+
+在 Cloudflare 控制台 → Workers & Pages → 创建 → Pages → 连接这个 GitHub 仓库：
+
+- 根目录：`web`
+- 构建命令：`npm run build`
+- 输出目录：`dist`
+
+部署后会得到 `https://xxx.pages.dev` 网址，iPhone 和中控屏都打开这个网址。
+
+## 修改设备清单
+
+编辑 `shared/devices.json`：
+
+- `id`：App 内部用的，起好以后不要改
+- `gangs`：开关面板的每一路，`code` 是涂鸦的路号（`switch_1`、`switch_2`…），`name` 是界面上显示的名字
+- `tuyaDeviceId` / `infraredId` / `remoteId`：设备装好后从涂鸦开发者平台查到再填
+- `note`：备注，例如「待确认」
+
+现在的清单是按 SPEC.md 先排的：16 个开关面板、4 台空调（所在房间待确认）、1 台电视、1 台电脑（位置待确认）。
+
+## 安全
+
+涂鸦的 Access ID / Secret 只放在 Worker 里（`wrangler secret put`），绝对不要写进 `web/` 或提交到仓库。

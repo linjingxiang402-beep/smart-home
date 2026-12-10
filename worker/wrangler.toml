@@ -1,0 +1,15 @@
+name = "smart-home-api"
+main = "src/index.ts"
+compatibility_date = "2025-06-01"
+
+[vars]
+# 涂鸦 OpenAPI 地址（中国数据中心）。做成可配置，换区域时只改这里
+TUYA_BASE_URL = "https://openapi.tuyacn.com"
+# 允许访问 API 的前端地址（Cloudflare Pages 的网址），多个用逗号分隔
+ALLOWED_ORIGINS = "http://localhost:5173,http://localhost:4173"
+
+# 密钥不要写在这里！用下面的命令保存到 Cloudflare：
+#   npx wrangler secret put TUYA_CLIENT_ID
+#   npx wrangler secret put TUYA_CLIENT_SECRET
+#   npx wrangler secret put APP_PASSWORD
+# 本地开发时写在 .dev.vars（已在 .gitignore 里，不会提交）

@@ -8,10 +8,14 @@ interface CapacitorGlobal {
 
 const w = window as unknown as { Capacitor?: CapacitorGlobal; __TAURI_INTERNALS__?: unknown };
 
-export const isCapacitor = Boolean(w.Capacitor?.isNativePlatform?.());
-export const nativePlatform: 'android' | 'ios' | 'web' = isCapacitor
-  ? (w.Capacitor?.getPlatform?.() as 'android' | 'ios')
-  : 'web';
+// iOS App 的网址是 capacitor://localhost，作为备用判断
+const iosScheme = location.protocol === 'capacitor:';
+export const isCapacitor = Boolean(w.Capacitor?.isNativePlatform?.()) || iosScheme;
+export const nativePlatform: 'android' | 'ios' | 'web' = iosScheme
+  ? 'ios'
+  : isCapacitor
+    ? (w.Capacitor?.getPlatform?.() as 'android' | 'ios')
+    : 'web';
 export const isAndroidApp = nativePlatform === 'android';
 export const isIosApp = nativePlatform === 'ios';
 export const isTauri = Boolean(w.__TAURI_INTERNALS__);

@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
-import { isAndroidApp } from '../platform';
+import { isAndroidApp, isIosApp, isPackagedApp } from '../platform';
 
 /**
  * 屏幕常亮。
  * - 安卓 App：原生代码一直保持常亮（见 android/.../MainActivity.java），这里直接报告「已开启」
+ * - iOS App：不使用（在 App 里调用网页常亮接口不稳定），请在系统设置里把「自动锁定」设为「永不」
  * - 网页版：用 Wake Lock API，需要 HTTPS，安卓 Chrome 84+ 支持
  */
 export function useWakeLock(enabled: boolean) {
-  const supported = isAndroidApp || (typeof navigator !== 'undefined' && 'wakeLock' in navigator);
+  const supported = isAndroidApp || (!isIosApp && typeof navigator !== 'undefined' && 'wakeLock' in navigator);
   const [active, setActive] = useState(false);
 
   useEffect(() => {
@@ -41,8 +42,12 @@ export function useWakeLock(enabled: boolean) {
   return { supported, active };
 }
 
+/**
+ * 只有浏览器里的网页版需要自己请求全屏。
+ * 打包的 App 本身就是全屏的；而且 iOS App 里请求网页全屏会让 App 直接闪退，所以一律不调用。
+ */
 export const fullscreenSupported = () =>
-  typeof document !== 'undefined' && typeof document.documentElement.requestFullscreen === 'function';
+  !isPackagedApp && typeof document !== 'undefined' && typeof document.documentElement.requestFullscreen === 'function';
 
 export function enterFullscreen() {
   if (fullscreenSupported() && !document.fullscreenElement) {

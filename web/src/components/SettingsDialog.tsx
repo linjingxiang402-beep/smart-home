@@ -3,7 +3,7 @@ import { home } from '../config';
 import type { Settings } from '../hooks/useSettings';
 import { enterFullscreen, fullscreenSupported } from '../hooks/useKiosk';
 import { useInstallPrompt } from '../hooks/useInstallPrompt';
-import { isPackagedApp, platformLabel } from '../platform';
+import { isIosApp, isPackagedApp, platformLabel } from '../platform';
 import { Dialog } from './Dialog';
 
 interface Props {
@@ -65,7 +65,9 @@ export function SettingsDialog({ settings, onChange, wakeLock, adapterLabel, isM
       <div className="setting">
         <b>屏幕常亮</b>
         <small>
-          {!settings.kiosk
+          {isIosApp
+            ? 'iOS App 请在系统「设置 → 显示与亮度 → 自动锁定」里选「永不」。'
+            : !settings.kiosk
             ? '打开中控屏模式后生效。'
             : wakeLock.active
               ? '✅ 已开启。'

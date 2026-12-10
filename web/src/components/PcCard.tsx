@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import type { PcDevice, PcState } from '../../../shared/types';
 import { ConfirmDialog, Dialog } from './Dialog';
-import { PcIcon } from './icons';
+import { CardHead } from './CardHead';
+import { BoltIcon, InfoIcon, PcIcon, PowerIcon } from './icons';
 
 interface Props {
   device: PcDevice;
@@ -13,11 +14,11 @@ interface Props {
 function guess(state: PcState | undefined): { text: string; running: boolean | null } {
   if (!state) return { text: '读取中…', running: null };
   if (!state.online) return { text: '插座离线', running: null };
-  if (state.cycling) return { text: '正在断电，稍后自动通电开机…', running: null };
+  if (state.cycling) return { text: '正在断电，马上自动通电开机…', running: null };
   if (!state.plugOn) return { text: '插座断电中', running: false };
   if (state.powerW === null) return { text: '插座通电（无法判断电脑是否开着）', running: null };
-  if (state.powerW >= 30) return { text: `电脑应该开着（功率 ${state.powerW} 瓦）`, running: true };
-  return { text: `电脑应该关着（待机功率 ${state.powerW} 瓦）`, running: false };
+  if (state.powerW >= 30) return { text: '电脑应该开着', running: true };
+  return { text: '电脑应该关着（待机功率）', running: false };
 }
 
 export function PcCard({ device, state, onPowerOn }: Props) {
@@ -25,28 +26,36 @@ export function PcCard({ device, state, onPowerOn }: Props) {
   const [shutdownHelp, setShutdownHelp] = useState(false);
   const g = guess(state);
   const busy = !state || !state.online || state.cycling;
+  const plug = !state ? '读取中…' : !state.online ? '插座离线' : state.cycling ? '插座重启中' : state.plugOn ? '插座通电' : '插座断电';
 
   return (
-    <div className="card pc-card">
-      <div className="card-head">
-        <h3>
-          <PcIcon /> {device.name}
-        </h3>
-        <span className={`badge${state?.plugOn ? ' badge-on' : ''}`}>
-          {state?.cycling ? '重启插座中' : state?.plugOn ? '插座通电' : '插座断电'}
+    <div className={`glass card pc-card${g.running ? ' on' : ''}`}>
+      <CardHead
+        icon={PcIcon}
+        color="var(--ok)"
+        active={!!g.running}
+        title={device.name}
+        sub={g.text}
+        right={<span className={`pill${state?.plugOn ? ' pill-on' : ''}`}>{plug}</span>}
+      />
+      <div className="power-readout">
+        <BoltIcon />
+        <span className="power-label">插座功率</span>
+        <span className="power-value">
+          {state?.powerW ?? '—'}
+          <small> W</small>
         </span>
       </div>
-      <p className={`pc-status${g.running ? ' running' : ''}`}>{g.text}</p>
       <div className="btn-row">
         <button className="btn btn-primary btn-lg" disabled={busy} onClick={() => setConfirm(true)}>
-          开机
+          <PowerIcon /> 开机
         </button>
         <button className="btn btn-lg" onClick={() => setShutdownHelp(true)}>
-          关机
+          怎么关机
         </button>
       </div>
       <p className="note">
-        开机原理：插座先断电 {device.offSeconds} 秒再通电，电脑在 BIOS 里设置了「来电自动开机」。
+        <InfoIcon /> 开机原理：插座先断电 {device.offSeconds} 秒再通电，电脑在 BIOS 里设置了「来电自动开机」。
       </p>
 
       {confirm && (

@@ -341,7 +341,7 @@
       "type": "ac",
       "name": "三楼房间空调",
       "floor": "f3",
-      "room": "三楼房间",
+      "room": "房间",
       "infraredId": "",
       "remoteId": "",
       "note": "所在房间待确认"

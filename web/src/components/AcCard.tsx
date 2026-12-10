@@ -1,9 +1,19 @@
-import { useEffect, useRef, useState } from 'react';
-import type { AcDevice, AcSetting, AcState } from '../../../shared/types';
-import { AC_FANS, AC_MODES, AC_TEMP_MAX, AC_TEMP_MIN, acFanLabel, acModeLabel, ago } from '../format';
-import { PowerIcon, SnowIcon } from './icons';
+import { useEffect, useRef, useState, type ComponentType, type CSSProperties, type SVGProps } from 'react';
+import type { AcDevice, AcMode, AcSetting, AcState } from '../../../shared/types';
+import { AC_FANS, AC_TEMP_MAX, AC_TEMP_MIN, acFanLabel, acModeLabel, ago } from '../format';
+import { CardHead } from './CardHead';
+import { AcIcon, AutoIcon, DropIcon, FanIcon, FlameIcon, InfoIcon, PowerIcon, SnowIcon } from './icons';
 
 const DEFAULT: AcSetting = { power: false, mode: 'cool', temp: 26, fan: 'auto' };
+
+const MODES: { value: AcMode; label: string; icon: ComponentType<SVGProps<SVGSVGElement>>; color: string }[] = [
+  { value: 'cool', label: '制冷', icon: SnowIcon, color: 'var(--cool)' },
+  { value: 'heat', label: '制热', icon: FlameIcon, color: 'var(--heat)' },
+  { value: 'dry', label: '除湿', icon: DropIcon, color: 'var(--dry)' },
+  { value: 'fan', label: '送风', icon: FanIcon, color: 'var(--fan)' },
+  { value: 'auto', label: '自动', icon: AutoIcon, color: 'var(--auto)' },
+];
+export const modeColor = (m: AcMode) => MODES.find((x) => x.value === m)?.color ?? 'var(--cool)';
 
 interface Props {
   device: AcDevice;
@@ -16,7 +26,7 @@ interface Props {
  * 空调用红外控制：只能发指令，读不到空调真实状态。
  * 每次都把电源、模式、温度、风速一起发出去，界面显示的是「上次设置」。
  */
-export function AcCard({ device, state, now, onSend }: Props) {
+export function AcCard({ state, now, onSend }: Props) {
   const last = state?.last ?? null;
   const current = last ?? DEFAULT;
 
@@ -28,6 +38,7 @@ export function AcCard({ device, state, now, onSend }: Props) {
   const temp = draftTemp ?? current.temp;
   const on = current.power;
   const offline = state ? !state.online : true;
+  const color = modeColor(current.mode);
 
   const send = (patch: Partial<AcSetting>) => onSend({ ...current, temp, ...patch });
 
@@ -42,66 +53,68 @@ export function AcCard({ device, state, now, onSend }: Props) {
     }, 700);
   };
 
+  const sub = last ? (
+    <>
+      上次设置：{last.power ? `${acModeLabel(last.mode)} · ${last.temp}℃ · ${acFanLabel(last.fan)}风` : '关闭'}
+      {state?.lastAt ? ` · ${ago(state.lastAt, now)}` : ''}
+    </>
+  ) : (
+    '上次设置：还没有操作过'
+  );
+
+  const pct = ((temp - AC_TEMP_MIN) / (AC_TEMP_MAX - AC_TEMP_MIN)) * 100;
+
   return (
-    <div className={`card ac-card${on ? ' on' : ''}`}>
-      <div className="card-head">
-        <h3>
-          <SnowIcon /> {device.room}
-        </h3>
+    <div className={`glass card ac-card${on ? ' on' : ''}`} style={{ '--accent': color } as CSSProperties}>
+      <CardHead icon={AcIcon} color={color} active={on} title="空调" sub={sub} />
+
+      <div className="mode-row">
         <button
-          className={`power-btn${on ? ' on' : ''}`}
+          className={`mode-btn power${on ? ' active' : ''}`}
           disabled={offline}
           onClick={() => send({ power: !on })}
-          aria-label={on ? '关空调' : '开空调'}
+          aria-label={on ? '关闭空调' : '打开空调'}
         >
           <PowerIcon />
           <span>{on ? '关闭' : '打开'}</span>
         </button>
+        {MODES.map((m) => (
+          <button
+            key={m.value}
+            className={`mode-btn${on && current.mode === m.value ? ' active' : ''}`}
+            style={{ '--accent': m.color } as CSSProperties}
+            disabled={offline}
+            // 关着的时候点模式 = 用这个模式开机
+            onClick={() => send({ power: true, mode: m.value })}
+          >
+            <m.icon />
+            <span>{m.label}</span>
+          </button>
+        ))}
       </div>
 
-      <p className="last-cmd">
-        上次设置：
-        {last ? (
-          <>
-            <b>{last.power ? `开 · ${acModeLabel(last.mode)} · ${last.temp}℃ · ${acFanLabel(last.fan)}风` : '关'}</b>
-            {state?.lastAt && <span className="muted">（{ago(state.lastAt, now)}）</span>}
-          </>
-        ) : (
-          <span className="muted">还没有操作过</span>
-        )}
-      </p>
+      <div className={`temp-row${on ? '' : ' off'}`}>
+        <button className="step-btn" disabled={!on || offline || temp <= AC_TEMP_MIN} onClick={() => bumpTemp(-1)} aria-label="降低温度">
+          −
+        </button>
+        <div className="temp-bar">
+          <div className="temp-fill" style={{ width: `${on ? Math.max(pct, 8) : 0}%` }} />
+          <span className="temp-text">{temp} ℃</span>
+        </div>
+        <button className="step-btn" disabled={!on || offline || temp >= AC_TEMP_MAX} onClick={() => bumpTemp(1)} aria-label="升高温度">
+          +
+        </button>
+      </div>
 
-      <div className={`ac-controls${on ? '' : ' disabled'}`}>
-        <div className="temp-row">
-          <button className="round-btn" disabled={!on || offline || temp <= AC_TEMP_MIN} onClick={() => bumpTemp(-1)} aria-label="降低温度">
-            −
-          </button>
-          <div className="temp-value">
-            {temp}
-            <small>℃</small>
-          </div>
-          <button className="round-btn" disabled={!on || offline || temp >= AC_TEMP_MAX} onClick={() => bumpTemp(1)} aria-label="升高温度">
-            +
-          </button>
-        </div>
-        <div className="chip-row" role="group" aria-label="模式">
-          {AC_MODES.map((m) => (
-            <button
-              key={m.value}
-              className={`chip${current.mode === m.value ? ' active' : ''}`}
-              disabled={!on || offline}
-              onClick={() => send({ mode: m.value })}
-            >
-              {m.label}
-            </button>
-          ))}
-        </div>
-        <div className="chip-row" role="group" aria-label="风速">
-          <span className="chip-label">风速</span>
+      <div className={`fan-row${on ? '' : ' off'}`}>
+        <span className="fan-label">
+          <FanIcon /> 风速
+        </span>
+        <div className="seg">
           {AC_FANS.map((f) => (
             <button
               key={f.value}
-              className={`chip${current.fan === f.value ? ' active' : ''}`}
+              className={current.fan === f.value ? 'active' : ''}
               disabled={!on || offline}
               onClick={() => send({ fan: f.value })}
             >
@@ -111,7 +124,9 @@ export function AcCard({ device, state, now, onSend }: Props) {
         </div>
       </div>
 
-      <p className="note">红外遥控只能发指令，看不到空调实际状态。如果有人用了墙上的面板或遥控器，这里不会变。</p>
+      <p className="note">
+        <InfoIcon /> 红外遥控只能发指令，看不到空调实际状态；用过墙上面板或遥控器后，这里不会变。
+      </p>
     </div>
   );
 }

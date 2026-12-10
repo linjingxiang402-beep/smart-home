@@ -128,6 +128,8 @@ export type StateMap = Record<string, DeviceState>;
 
 export type Command =
   | { kind: 'switch'; deviceId: string; code: string; on: boolean }
+  /** 一次开关多路（例如一个房间的灯全开 / 全关） */
+  | { kind: 'switches'; items: { deviceId: string; code: string; on: boolean }[] }
   /** 关灯：带 floor 只关这一层，不带就是全屋 */
   | { kind: 'lightsOff'; floor?: FloorId }
   | { kind: 'ac'; deviceId: string; setting: AcSetting }

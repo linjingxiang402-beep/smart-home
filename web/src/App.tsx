@@ -1,18 +1,21 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { AcDevice, AcState, FloorId, PcDevice, PcState, StateMap, SwitchDevice, SwitchState, TvDevice, TvState } from '../../shared/types';
+import type { AcState, FloorId, PcState, StateMap, SwitchDevice, SwitchState, TvState } from '../../shared/types';
 import { adapter } from './adapters';
 import { MockAdapter } from './adapters/mock';
 import { AcCard } from './components/AcCard';
 import { ConfirmDialog } from './components/Dialog';
 import { FloorTabs } from './components/FloorTabs';
-import { Header } from './components/Header';
-import { LightsSection } from './components/LightsSection';
+import { GroupHeader } from './components/GroupHeader';
+import { Hero } from './components/Hero';
+import { AcIcon, BoltIcon, BulbIcon, LayersIcon, roomIcon } from './components/icons';
+import { LightCard, RoomAllCard, type RoomGang } from './components/LightCards';
 import { LoginScreen } from './components/LoginScreen';
 import { PcCard } from './components/PcCard';
 import { SettingsDialog } from './components/SettingsDialog';
 import { Toasts, type Toast } from './components/Toasts';
+import { TopBar } from './components/TopBar';
 import { TvCard } from './components/TvCard';
-import { devicesOn, floorName, home, switchesOn } from './config';
+import { floorName, home, roomsOn, switchesOn, type RoomGroup } from './config';
 import { useDeviceStates } from './hooks/useDeviceStates';
 import { useAutoFullscreen, useIdle, useNow, useWakeLock } from './hooks/useKiosk';
 import { useSettings } from './hooks/useSettings';
@@ -105,13 +108,13 @@ function Home({ onLogout }: { onLogout: () => void }) {
     () => Object.fromEntries(home.floors.map((f) => [f.id, countLightsOn(states, f.id)])),
     [states],
   );
-  const anyLightOn = Object.values(lightsOn).some((n) => n > 0);
+  const totalOn = Object.values(lightsOn).reduce((a, b) => a + b, 0);
+  const acOn = home.devices.filter((d) => d.type === 'ac' && (states[d.id] as AcState | undefined)?.last?.power).length;
 
-  const devices = devicesOn(floor);
-  const panels = devices.filter((d): d is SwitchDevice => d.type === 'switch');
-  const acs = devices.filter((d): d is AcDevice => d.type === 'ac');
-  const tvs = devices.filter((d): d is TvDevice => d.type === 'tv');
-  const pcs = devices.filter((d): d is PcDevice => d.type === 'pc');
+  const setGangs = (items: { deviceId: string; code: string; on: boolean }[]) =>
+    send({ kind: 'switches', items }, (s) =>
+      setSwitches(s, (d, c) => items.some((i) => i.deviceId === d.id && i.code === c), items[0]?.on ?? false),
+    );
 
   const toggleLight = (panel: SwitchDevice, code: string, on: boolean) =>
     send({ kind: 'switch', deviceId: panel.id, code, on }, (s) =>
@@ -129,87 +132,162 @@ function Home({ onLogout }: { onLogout: () => void }) {
     if (await send({ kind: 'lightsOff' }, (s) => setSwitches(s, () => true, false))) toast('全屋的灯已全部关闭');
   };
 
+  const summary = [
+    totalOn ? `${totalOn} 路灯亮着` : '全屋灯都关着',
+    acOn ? `${acOn} 台空调上次是开着的` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+  const renderRoom = (g: RoomGroup) => {
+    const gangs: RoomGang[] = [];
+    let pcPower: number | null = null;
+    let acLast: string | null = null;
+    for (const d of g.devices) {
+      if (d.type === 'switch') {
+        const s = states[d.id] as SwitchState | undefined;
+        for (const gang of d.gangs) gangs.push({ panel: d, code: gang.code, on: s?.gangs[gang.code] ?? false });
+      } else if (d.type === 'pc') {
+        pcPower = (states[d.id] as PcState | undefined)?.powerW ?? null;
+      } else if (d.type === 'ac') {
+        const last = (states[d.id] as AcState | undefined)?.last;
+        acLast = last ? (last.power ? `${last.temp}℃` : '关') : '未操作';
+      }
+    }
+    const onCount = gangs.filter((x) => x.on).length;
+    // 灯卡片两张一排；总数是单数时，最后一张占满整行
+    const lightCards = gangs.length + (gangs.length > 1 ? 1 : 0);
+    const last = gangs[gangs.length - 1];
+    const wide = (panel: SwitchDevice, code: string) =>
+      lightCards % 2 === 1 && last.panel.id === panel.id && last.code === code;
+    const info = (
+      <>
+        {gangs.length > 0 && (
+          <span className={onCount ? 'lit' : ''}>
+            <BulbIcon /> {onCount}/{gangs.length}
+          </span>
+        )}
+        {acLast !== null && (
+          <span>
+            <AcIcon /> 上次 {acLast}
+          </span>
+        )}
+        {pcPower !== null && (
+          <span>
+            <BoltIcon /> {pcPower} W
+          </span>
+        )}
+      </>
+    );
+
+    return (
+      <div className="room" key={g.room}>
+        <GroupHeader icon={roomIcon(g.room)} title={g.room} info={info} />
+        <div className="room-grid">
+          {gangs.length > 1 && (
+            <RoomAllCard gangs={gangs} onChange={(on) => setGangs(gangs.map((x) => ({ deviceId: x.panel.id, code: x.code, on })))} />
+          )}
+          {g.devices.map((d) => {
+            switch (d.type) {
+              case 'switch': {
+                const s = states[d.id] as SwitchState | undefined;
+                return d.gangs.map((gang) => (
+                  <LightCard
+                    key={`${d.id}:${gang.code}`}
+                    wide={wide(d, gang.code)}
+                    name={gang.name}
+                    on={s?.gangs[gang.code] ?? false}
+                    status={!s ? 'loading' : s.online ? 'ok' : 'offline'}
+                    onChange={(on) => toggleLight(d, gang.code, on)}
+                  />
+                ));
+              }
+              case 'ac':
+                return (
+                  <div className="span-all" key={d.id}>
+                    <AcCard
+                      device={d}
+                      state={states[d.id] as AcState | undefined}
+                      now={now}
+                      onSend={(setting) =>
+                        send({ kind: 'ac', deviceId: d.id, setting }, (s) => ({
+                          ...s,
+                          [d.id]: { type: 'ac', online: true, last: setting, lastAt: Date.now() },
+                        }))
+                      }
+                    />
+                  </div>
+                );
+              case 'tv':
+                return (
+                  <div className="span-all" key={d.id}>
+                    <TvCard
+                      device={d}
+                      state={states[d.id] as TvState | undefined}
+                      now={now}
+                      onKey={(key) =>
+                        send({ kind: 'tv', deviceId: d.id, key }, (s) => ({
+                          ...s,
+                          [d.id]: { type: 'tv', online: true, lastKey: key, lastAt: Date.now() },
+                        }))
+                      }
+                    />
+                  </div>
+                );
+              case 'pc':
+                return (
+                  <div className="span-all" key={d.id}>
+                    <PcCard
+                      device={d}
+                      state={states[d.id] as PcState | undefined}
+                      onPowerOn={async () => {
+                        if (await send({ kind: 'pcPowerOn', deviceId: d.id }))
+                          toast(`插座已断电，${d.offSeconds} 秒后自动通电开机`);
+                      }}
+                    />
+                  </div>
+                );
+            }
+          })}
+        </div>
+      </div>
+    );
+  };
+
   return (
-    <div className="app">
-      <Header
-        now={now}
+    <>
+      <div className="wallpaper" aria-hidden="true" />
+      <TopBar
         kiosk={settings.kiosk}
         isMock={adapter.isMock}
         updatedAt={updatedAt}
         error={error}
-        anyLightOn={anyLightOn}
+        anyLightOn={totalOn > 0}
         onAway={() => setConfirmAway(true)}
         onSettings={() => setShowSettings(true)}
       />
-      <FloorTabs floors={home.floors} current={floor} homeFloor={settings.homeFloor} lightsOn={lightsOn} onChange={setFloor} />
+      <div className="app">
+        <Hero now={now} name={settings.name} summary={summary} />
+        <FloorTabs floors={home.floors} current={floor} homeFloor={settings.homeFloor} lightsOn={lightsOn} onChange={setFloor} />
 
-      <main className="floor-page" key={floor}>
-        <LightsSection panels={panels} states={states} onToggle={toggleLight} onAllOff={floorOff} />
+        <div className="glass floor-bar">
+          <span className="group-title">
+            <LayersIcon /> {floorName(floor)}
+          </span>
+          <button className="btn" onClick={floorOff} disabled={!lightsOn[floor]}>
+            关掉本层所有灯
+          </button>
+        </div>
 
-        {acs.length > 0 && (
-          <section className="section">
-            <div className="section-head">
-              <h2>空调</h2>
-            </div>
-            <div className="card-grid">
-              {acs.map((d) => (
-                <AcCard
-                  key={d.id}
-                  device={d}
-                  state={states[d.id] as AcState | undefined}
-                  now={now}
-                  onSend={(setting) =>
-                    send({ kind: 'ac', deviceId: d.id, setting }, (s) => ({
-                      ...s,
-                      [d.id]: { type: 'ac', online: true, last: setting, lastAt: Date.now() },
-                    }))
-                  }
-                />
-              ))}
-            </div>
-          </section>
-        )}
-
-        {(tvs.length > 0 || pcs.length > 0) && (
-          <section className="section">
-            <div className="section-head">
-              <h2>电器</h2>
-            </div>
-            <div className="card-grid">
-              {tvs.map((d) => (
-                <TvCard
-                  key={d.id}
-                  device={d}
-                  state={states[d.id] as TvState | undefined}
-                  now={now}
-                  onKey={(key) =>
-                    send({ kind: 'tv', deviceId: d.id, key }, (s) => ({
-                      ...s,
-                      [d.id]: { type: 'tv', online: true, lastKey: key, lastAt: Date.now() },
-                    }))
-                  }
-                />
-              ))}
-              {pcs.map((d) => (
-                <PcCard
-                  key={d.id}
-                  device={d}
-                  state={states[d.id] as PcState | undefined}
-                  onPowerOn={async () => {
-                    if (await send({ kind: 'pcPowerOn', deviceId: d.id }))
-                      toast(`插座已断电，${d.offSeconds} 秒后自动通电开机`);
-                  }}
-                />
-              ))}
-            </div>
-          </section>
-        )}
-      </main>
+        <main className="rooms" key={floor}>
+          {roomsOn(floor).map(renderRoom)}
+        </main>
+      </div>
 
       {confirmAway && (
         <ConfirmDialog title="离家模式" confirmText="全部关灯" onConfirm={awayMode} onCancel={() => setConfirmAway(false)}>
           <p>关掉一楼到三楼所有的灯？</p>
-          <p className="muted">现在一共有 {countLightsOn(states)} 路灯亮着。空调、电视、电脑不受影响。</p>
+          <p className="muted">现在一共有 {totalOn} 路灯亮着。空调、电视、电脑不受影响。</p>
         </ConfirmDialog>
       )}
 
@@ -230,6 +308,6 @@ function Home({ onLogout }: { onLogout: () => void }) {
       )}
 
       <Toasts toasts={toasts} />
-    </div>
+    </>
   );
 }

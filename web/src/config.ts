@@ -34,3 +34,19 @@ export function switchesOn(floor?: FloorId): SwitchDevice[] {
 export function floorName(id: FloorId): string {
   return home.floors.find((f) => f.id === id)?.name ?? id;
 }
+
+export interface RoomGroup {
+  room: string;
+  devices: DeviceConfig[];
+}
+
+/** 一层楼按房间分组，顺序和 devices.json 里第一次出现的顺序一致 */
+export function roomsOn(floor: FloorId): RoomGroup[] {
+  const groups: RoomGroup[] = [];
+  for (const d of devicesOn(floor)) {
+    let g = groups.find((x) => x.room === d.room);
+    if (!g) groups.push((g = { room: d.room, devices: [] }));
+    g.devices.push(d);
+  }
+  return groups;
+}

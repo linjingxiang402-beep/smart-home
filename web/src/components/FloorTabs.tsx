@@ -10,7 +10,7 @@ interface Props {
 
 export function FloorTabs({ floors, current, homeFloor, lightsOn, onChange }: Props) {
   return (
-    <nav className="floor-tabs" role="tablist">
+    <nav className="glass floor-tabs" role="tablist">
       {floors.map((f) => (
         <button
           key={f.id}

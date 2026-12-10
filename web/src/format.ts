@@ -58,3 +58,15 @@ export function ago(ts: number, now: number) {
   const d = new Date(ts);
   return `${d.getMonth() + 1}月${d.getDate()}日 ${clock(ts)}`;
 }
+
+/** 按时间段问候 */
+export function greeting(ts: number): { text: string; emoji: string } {
+  const h = new Date(ts).getHours();
+  if (h < 5) return { text: '夜深了', emoji: '🌙' };
+  if (h < 9) return { text: '早上好', emoji: '🌅' };
+  if (h < 12) return { text: '上午好', emoji: '☀️' };
+  if (h < 14) return { text: '中午好', emoji: '🌤️' };
+  if (h < 18) return { text: '下午好', emoji: '⛅' };
+  if (h < 22) return { text: '晚上好', emoji: '🌆' };
+  return { text: '夜深了', emoji: '🌙' };
+}

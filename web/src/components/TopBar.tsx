@@ -1,9 +1,8 @@
 import { useRef } from 'react';
-import { clock, clockWithSeconds, dateLabel } from '../format';
-import { GearIcon, MoonIcon } from './icons';
+import { clockWithSeconds } from '../format';
+import { GearIcon, HomeIcon, MoonIcon } from './icons';
 
 interface Props {
-  now: number;
   kiosk: boolean;
   isMock: boolean;
   updatedAt: number | null;
@@ -13,27 +12,21 @@ interface Props {
   onSettings: () => void;
 }
 
-export function Header({ now, kiosk, isMock, updatedAt, error, anyLightOn, onAway, onSettings }: Props) {
+export function TopBar({ kiosk, isMock, updatedAt, error, anyLightOn, onAway, onSettings }: Props) {
   return (
-    <header className="header">
-      <div className="brand">
-        <div className="clock">{clock(now)}</div>
-        <div className="date">{dateLabel(now)}</div>
+    <header className="topbar">
+      <div className="topbar-title">
+        <HomeIcon /> 家庭控制面板
       </div>
-      <div className="status">
-        {isMock && <span className="badge badge-mock">模拟模式</span>}
-        {error ? (
-          <span className="status-error">连接失败：{error}</span>
-        ) : updatedAt ? (
-          <span className="muted">更新于 {clockWithSeconds(updatedAt)}</span>
-        ) : (
-          <span className="muted">连接中…</span>
-        )}
-      </div>
-      <div className="header-actions">
-        <button className="btn btn-away" onClick={onAway} disabled={!anyLightOn}>
-          <MoonIcon /> 离家模式
-          <small>全屋关灯</small>
+      <div className="topbar-right">
+        <span className={`sync${error ? ' bad' : updatedAt ? ' good' : ''}`} title={error ?? undefined}>
+          <i />
+          {isMock && <b>模拟</b>}
+          <span className="sync-text">{error ? '连接失败' : updatedAt ? `已同步 ${clockWithSeconds(updatedAt)}` : '连接中…'}</span>
+        </span>
+        <button className="topbar-btn away" onClick={onAway} disabled={!anyLightOn} aria-label="离家模式：全屋关灯">
+          <MoonIcon />
+          <span>离家模式</span>
         </button>
         <SettingsButton kiosk={kiosk} onOpen={onSettings} />
       </div>
@@ -50,14 +43,14 @@ function SettingsButton({ kiosk, onOpen }: { kiosk: boolean; onOpen: () => void 
   };
   if (!kiosk) {
     return (
-      <button className="icon-btn" onClick={onOpen} aria-label="设置">
+      <button className="topbar-btn icon" onClick={onOpen} aria-label="设置">
         <GearIcon />
       </button>
     );
   }
   return (
     <button
-      className="icon-btn icon-btn-quiet"
+      className="topbar-btn icon quiet"
       aria-label="设置（长按）"
       title="长按打开设置"
       onPointerDown={() => {

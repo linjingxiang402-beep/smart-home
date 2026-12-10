@@ -8,19 +8,22 @@ export interface Settings {
   kiosk: boolean;
   /** 本机默认楼层：打开 App 和闲置后回到这一层 */
   homeFloor: FloorId;
+  /** 问候语里的称呼，例如「爸妈」，可以留空 */
+  name: string;
 }
 
 const KEY = 'settings-v1';
 const isFloor = (v: unknown): v is FloorId => home.floors.some((f) => f.id === v);
 
 function load(): Settings {
-  const s: Settings = { kiosk: false, homeFloor: home.floors[0].id };
+  const s: Settings = { kiosk: false, homeFloor: home.floors[0].id, name: '' };
   try {
     Object.assign(s, JSON.parse(localStorage.getItem(KEY) ?? '{}'));
   } catch {
     /* 忽略损坏的设置 */
   }
   if (!isFloor(s.homeFloor)) s.homeFloor = home.floors[0].id;
+  if (typeof s.name !== 'string') s.name = '';
 
   // 网址参数可以直接设定，例如 /?kiosk=1&floor=f2 —— 方便给中控屏做书签
   const params = new URLSearchParams(location.search);

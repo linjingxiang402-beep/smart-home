@@ -31,6 +31,18 @@ export function SettingsDialog({ settings, onChange, wakeLock, adapterLabel, isM
       </div>
 
       <div className="setting">
+        <b>问候语称呼</b>
+        <small>显示在「下午好」后面，例如「爸妈」；可以不填</small>
+        <input
+          className="text-input"
+          value={settings.name}
+          maxLength={12}
+          placeholder="不填就只显示问候语"
+          onChange={(e) => onChange({ name: e.target.value })}
+        />
+      </div>
+
+      <div className="setting">
         <b>本机所在楼层</b>
         <small>打开 App 时显示这一层；中控屏模式下 2 分钟没人操作会自动回到这一层</small>
         <div className="chip-row">

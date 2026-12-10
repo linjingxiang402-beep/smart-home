@@ -146,6 +146,14 @@ export class MockAdapter implements DeviceAdapter {
         gangs[cmd.code] = cmd.on;
         break;
       }
+      case 'switches': {
+        for (const it of cmd.items) {
+          const gangs = this.db.switches[it.deviceId];
+          if (!gangs || !(it.code in gangs)) throw new Error('找不到这个开关');
+        }
+        for (const it of cmd.items) this.db.switches[it.deviceId][it.code] = it.on;
+        break;
+      }
       case 'lightsOff': {
         for (const d of home.devices) {
           if (d.type !== 'switch' || (cmd.floor && d.floor !== cmd.floor)) continue;

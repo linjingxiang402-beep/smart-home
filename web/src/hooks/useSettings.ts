@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import type { FloorId } from '../../../shared/types';
 import { home } from '../config';
+import { isAndroidApp } from '../platform';
 
 /** 本机设置，存在这台手机的浏览器里（每部中控屏各自独立） */
 export interface Settings {
@@ -16,7 +17,8 @@ const KEY = 'settings-v1';
 const isFloor = (v: unknown): v is FloorId => home.floors.some((f) => f.id === v);
 
 function load(): Settings {
-  const s: Settings = { kiosk: false, homeFloor: home.floors[0].id, name: '' };
+  // 安卓 App 主要用来当墙上中控屏，默认打开中控屏模式
+  const s: Settings = { kiosk: isAndroidApp, homeFloor: home.floors[0].id, name: '' };
   try {
     Object.assign(s, JSON.parse(localStorage.getItem(KEY) ?? '{}'));
   } catch {

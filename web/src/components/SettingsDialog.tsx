@@ -2,6 +2,8 @@ import type { FloorId } from '../../../shared/types';
 import { home } from '../config';
 import type { Settings } from '../hooks/useSettings';
 import { enterFullscreen, fullscreenSupported } from '../hooks/useKiosk';
+import { useInstallPrompt } from '../hooks/useInstallPrompt';
+import { isPackagedApp, platformLabel } from '../platform';
 import { Dialog } from './Dialog';
 
 interface Props {
@@ -17,6 +19,8 @@ interface Props {
 
 export function SettingsDialog({ settings, onChange, wakeLock, adapterLabel, isMock, onResetMock, onLogout, onClose }: Props) {
   const kioskUrl = (floor: FloorId) => `${location.origin}/?kiosk=1&floor=${floor}`;
+  const { canInstall, install } = useInstallPrompt();
+  const isIosBrowser = /iPhone|iPad|iPod/.test(navigator.userAgent) && !isPackagedApp;
 
   return (
     <Dialog title="设置（仅对这台设备生效）" onClose={onClose}>
@@ -80,14 +84,32 @@ export function SettingsDialog({ settings, onChange, wakeLock, adapterLabel, isM
         </div>
       )}
 
+      {!isPackagedApp && (
+        <div className="setting">
+          <b>中控屏专用网址</b>
+          <small>在旧手机上打开下面的网址，会自动进入中控屏模式并定位楼层：</small>
+          {home.floors.slice(0, 2).map((f) => (
+            <code key={f.id} className="url">
+              {f.name}：{kioskUrl(f.id)}
+            </code>
+          ))}
+        </div>
+      )}
+
       <div className="setting">
-        <b>中控屏专用网址</b>
-        <small>在旧手机上打开下面的网址，会自动进入中控屏模式并定位楼层：</small>
-        {home.floors.slice(0, 2).map((f) => (
-          <code key={f.id} className="url">
-            {f.name}：{kioskUrl(f.id)}
-          </code>
-        ))}
+        <b>安装</b>
+        <small>
+          现在运行在：{platformLabel}。
+          {!isPackagedApp && !canInstall && platformLabel === '浏览器' &&
+            (isIosBrowser
+              ? ' 在 Safari 里点底部的「分享」按钮，再点「添加到主屏幕」。'
+              : ' 浏览器菜单里一般有「安装应用」或「添加到主屏幕」。')}
+        </small>
+        {canInstall && (
+          <button className="btn btn-primary" onClick={install}>
+            安装到桌面
+          </button>
+        )}
       </div>
 
       <div className="setting">

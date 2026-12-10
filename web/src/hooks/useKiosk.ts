@@ -1,11 +1,17 @@
 import { useEffect, useState } from 'react';
+import { isAndroidApp } from '../platform';
 
-/** 屏幕常亮（Wake Lock API）。需要 HTTPS，安卓 Chrome 84+ 支持。 */
+/**
+ * 屏幕常亮。
+ * - 安卓 App：原生代码一直保持常亮（见 android/.../MainActivity.java），这里直接报告「已开启」
+ * - 网页版：用 Wake Lock API，需要 HTTPS，安卓 Chrome 84+ 支持
+ */
 export function useWakeLock(enabled: boolean) {
-  const supported = typeof navigator !== 'undefined' && 'wakeLock' in navigator;
+  const supported = isAndroidApp || (typeof navigator !== 'undefined' && 'wakeLock' in navigator);
   const [active, setActive] = useState(false);
 
   useEffect(() => {
+    if (isAndroidApp) return setActive(true);
     if (!enabled || !supported) return;
     let lock: WakeLockSentinel | null = null;
     let cancelled = false;

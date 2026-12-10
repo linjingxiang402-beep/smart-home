@@ -222,6 +222,25 @@ svg {
   opacity: 0.4;
 }
 
+/* ---------- 断网提示 ---------- */
+.offline-banner {
+  position: sticky;
+  top: 4rem;
+  z-index: 4;
+  margin: 0.75rem auto 0;
+  max-width: 54rem;
+  width: calc(100% - 2rem);
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 107, 94, 0.18);
+  border: 1px solid rgba(255, 107, 94, 0.5);
+  color: #ffd2cd;
+  font-size: 0.9375rem;
+  text-align: center;
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
 /* ---------- 主体 ---------- */
 .app {
   max-width: 1500px;

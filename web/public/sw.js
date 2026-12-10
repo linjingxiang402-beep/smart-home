@@ -1,5 +1,5 @@
 // 简单的离线缓存：页面用「网络优先」，静态资源用「缓存优先」。/api 永远不缓存。
-const CACHE = 'home-v1';
+const CACHE = 'home-v2';
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => {

@@ -18,6 +18,7 @@ import { TvCard } from './components/TvCard';
 import { floorName, home, roomsOn, switchesOn, type RoomGroup } from './config';
 import { useDeviceStates } from './hooks/useDeviceStates';
 import { useAutoFullscreen, useIdle, useNow, useWakeLock } from './hooks/useKiosk';
+import { useOnline } from './hooks/useOnline';
 import { useSettings } from './hooks/useSettings';
 
 const TOKEN_KEY = 'auth-token';
@@ -82,6 +83,7 @@ function Home({ onLogout }: { onLogout: () => void }) {
   const [confirmAway, setConfirmAway] = useState(false);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const now = useNow(1000);
+  const online = useOnline();
 
   const toast = useCallback((text: string, kind: Toast['kind'] = 'info') => {
     const id = Date.now() + Math.random();
@@ -261,11 +263,16 @@ function Home({ onLogout }: { onLogout: () => void }) {
         kiosk={settings.kiosk}
         isMock={adapter.isMock}
         updatedAt={updatedAt}
-        error={error}
+        error={online ? error : '网络已断开'}
         anyLightOn={totalOn > 0}
         onAway={() => setConfirmAway(true)}
         onSettings={() => setShowSettings(true)}
       />
+      {!online && (
+        <div className="offline-banner" role="alert">
+          网络已断开：现在显示的是断网前的状态，操作也发不出去。联网后会自动恢复。
+        </div>
+      )}
       <div className="app">
         <Hero now={now} name={settings.name} summary={summary} />
         <FloorTabs floors={home.floors} current={floor} homeFloor={settings.homeFloor} lightsOn={lightsOn} onChange={setFloor} />

@@ -4,6 +4,7 @@ import { adapter } from './adapters';
 import { MockAdapter } from './adapters/mock';
 import { AcCard } from './components/AcCard';
 import { ConfirmDialog } from './components/Dialog';
+import { FloorPager } from './components/FloorPager';
 import { FloorTabs } from './components/FloorTabs';
 import { GroupHeader } from './components/GroupHeader';
 import { Hero } from './components/Hero';
@@ -24,6 +25,7 @@ import { useSettings } from './hooks/useSettings';
 const TOKEN_KEY = 'auth-token';
 const POLL_MS = Number(import.meta.env.VITE_POLL_MS) || 5000;
 const IDLE_MS = 2 * 60_000;
+const floorOrder = home.floors.map((f) => f.id);
 
 function loadToken() {
   return localStorage.getItem(TOKEN_KEY) ?? sessionStorage.getItem(TOKEN_KEY);
@@ -87,8 +89,10 @@ function Home({ onLogout }: { onLogout: () => void }) {
 
   const toast = useCallback((text: string, kind: Toast['kind'] = 'info') => {
     const id = Date.now() + Math.random();
+    const life = kind === 'error' ? 6000 : 3000;
     setToasts((t) => [...t, { id, text, kind }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), kind === 'error' ? 6000 : 3000);
+    setTimeout(() => setToasts((t) => t.map((x) => (x.id === id ? { ...x, leaving: true } : x))), life - 300);
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), life);
   }, []);
 
   const onError = useCallback((msg: string) => toast(msg, 'error'), [toast]);
@@ -287,9 +291,12 @@ function Home({ onLogout }: { onLogout: () => void }) {
           </button>
         </div>
 
-        <main className="rooms" key={floor}>
-          {roomsOn(floor).map(renderRoom)}
-        </main>
+        <FloorPager
+          order={floorOrder}
+          current={floor}
+          onChange={setFloor}
+          render={(f) => <div className="rooms">{roomsOn(f).map(renderRoom)}</div>}
+        />
       </div>
 
       {confirmAway && (

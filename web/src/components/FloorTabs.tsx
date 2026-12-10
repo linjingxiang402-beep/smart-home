@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import type { FloorConfig, FloorId } from '../../../shared/types';
 
 interface Props {
@@ -10,7 +11,12 @@ interface Props {
 
 export function FloorTabs({ floors, current, homeFloor, lightsOn, onChange }: Props) {
   return (
-    <nav className="glass floor-tabs" role="tablist">
+    <nav
+      className="glass floor-tabs"
+      role="tablist"
+      style={{ '--n': floors.length, '--i': Math.max(0, floors.findIndex((f) => f.id === current)) } as CSSProperties}
+    >
+      <span className="floor-thumb" aria-hidden="true" />
       {floors.map((f) => (
         <button
           key={f.id}

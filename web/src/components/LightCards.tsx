@@ -2,7 +2,7 @@ import type { SwitchDevice } from '../../../shared/types';
 import { CardHead } from './CardHead';
 import { BulbIcon, BulbsIcon } from './icons';
 
-/** 大号「关 | 开」双按钮，代替亮度滑块 */
+/** 大号「关 | 开」开关：一个滑块在两边之间滑动（代替亮度滑块） */
 function OnOff({ on, disabled, offText = '关', onText = '开', onChange }: {
   /** null = 部分开着，两边都不高亮 */
   on: boolean | null;
@@ -12,7 +12,8 @@ function OnOff({ on, disabled, offText = '关', onText = '开', onChange }: {
   onChange: (on: boolean) => void;
 }) {
   return (
-    <div className={`onoff${on === true ? ' is-on' : on === false ? ' is-off' : ''}`} role="group">
+    <div className={`onoff${on === true ? ' is-on' : on === false ? ' is-off' : ' is-mixed'}`} role="group">
+      <span className="onoff-thumb" aria-hidden="true" />
       <button className="onoff-off" disabled={disabled} aria-pressed={on === false} onClick={() => onChange(false)}>
         {offText}
       </button>

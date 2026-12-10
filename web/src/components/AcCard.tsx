@@ -110,7 +110,11 @@ export function AcCard({ state, now, onSend }: Props) {
         <span className="fan-label">
           <FanIcon /> 风速
         </span>
-        <div className="seg">
+        <div
+          className="seg"
+          style={{ '--n': AC_FANS.length, '--i': Math.max(0, AC_FANS.findIndex((f) => f.value === current.fan)) } as CSSProperties}
+        >
+          <span className="seg-thumb" aria-hidden="true" />
           {AC_FANS.map((f) => (
             <button
               key={f.value}

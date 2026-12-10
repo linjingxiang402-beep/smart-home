@@ -1,0 +1,14 @@
+{
+  "name": "smart-home-desktop",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "build:web": "npm --prefix ../web run build",
+    "icons": "tauri icon app-icon.png",
+    "dev": "tauri dev",
+    "build": "tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.0"
+  }
+}

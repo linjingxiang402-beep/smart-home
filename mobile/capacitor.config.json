@@ -1,0 +1,13 @@
+{
+  "appId": "io.github.linjingxiang402.smarthome",
+  "appName": "我的家",
+  "webDir": "../web/dist",
+  "backgroundColor": "#0f1420",
+  "android": {
+    "backgroundColor": "#0f1420"
+  },
+  "ios": {
+    "backgroundColor": "#0f1420",
+    "contentInset": "never"
+  }
+}

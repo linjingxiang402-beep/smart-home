@@ -7,6 +7,9 @@
 
 **第一阶段（已完成）**：界面 + 模拟数据，还没有连接真实设备。
 
+**多端安装包（已完成）**：同一套界面打包成 PWA、安卓 APK、iOS（TestFlight）、Windows 安装包，GitHub Actions 自动构建。
+下载方法、需要配置的 Secrets 见 [docs/打包与发布.md](docs/打包与发布.md)。
+
 - 按楼层分页（一楼 / 二楼 / 三楼），每个标签上显示这层亮着几路灯
 - 灯：每一路单独开关、房间内全开 / 全关、显示状态、关掉本层所有灯、离家模式（全屋关灯，需要确认）
 - 空调：开关、模式、温度、风速；显示「上次设置」，并注明红外读不到实际状态
@@ -44,6 +47,11 @@ web/                前端：React + Vite + TypeScript（PWA）
   src/components/   界面组件
   src/hooks/        轮询、中控屏（常亮 / 全屏 / 闲置）、本机设置
 worker/             后端：Cloudflare Worker（第一阶段只有骨架）
+mobile/             安卓 / iOS 安装包（Capacitor），android/ 和 ios/ 是原生工程
+desktop/            Windows 安装包（Tauri）
+assets/icon.svg     App 图标源文件
+.github/workflows/  自动打包流程
+docs/               说明文档
 ```
 
 ## 本地预览

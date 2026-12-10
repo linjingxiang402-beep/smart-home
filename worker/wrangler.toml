@@ -5,8 +5,10 @@ compatibility_date = "2025-06-01"
 [vars]
 # 涂鸦 OpenAPI 地址（中国数据中心）。做成可配置，换区域时只改这里
 TUYA_BASE_URL = "https://openapi.tuyacn.com"
-# 允许访问 API 的前端地址（Cloudflare Pages 的网址），多个用逗号分隔
-ALLOWED_ORIGINS = "http://localhost:5173,http://localhost:4173"
+# 允许访问 API 的前端地址，多个用逗号分隔：
+#   本地开发、Cloudflare Pages 网址（部署后加上）、
+#   安卓 App（https://localhost）、iOS App（capacitor://localhost）、Windows 应用（http://tauri.localhost）
+ALLOWED_ORIGINS = "http://localhost:5173,http://localhost:4173,https://localhost,capacitor://localhost,http://tauri.localhost,tauri://localhost"
 
 # 密钥不要写在这里！用下面的命令保存到 Cloudflare：
 #   npx wrangler secret put TUYA_CLIENT_ID

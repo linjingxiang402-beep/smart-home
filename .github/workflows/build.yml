@@ -6,7 +6,7 @@
 #
 # 需要的 GitHub Secrets 见 docs/打包与发布.md。没有配置签名时：
 #   - 安卓生成 debug 签名的 APK（能装，但每次更新可能要先卸载旧版）
-#   - iOS 只检查能否编译，不生成安装包
+#   - iOS 生成未签名的 .ipa，需要自己签名后安装
 name: 打包三端安装包
 
 on:
@@ -51,7 +51,7 @@ jobs:
       - id: ver
         name: 读取版本号
         run: echo "version=$(node -p "require('./web/package.json').version")" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v6
         with:
           name: web-dist
           path: web/dist
@@ -72,7 +72,7 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
           cache-dependency-path: mobile/package-lock.json
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v6
         with:
           name: web-dist
           path: web/dist
@@ -110,7 +110,7 @@ jobs:
             cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/out/wojia-android-v${VERSION_NAME}-build${VERSION_CODE}-debug.apk"
           fi
           rm -f "$RUNNER_TEMP/release.jks"
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v6
         with:
           name: android-apk
           path: ${{ runner.temp }}/out/*.apk
@@ -127,7 +127,7 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
           cache-dependency-path: desktop/package-lock.json
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v6
         with:
           name: web-dist
           path: web/dist
@@ -146,7 +146,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/out"
           src=$(ls desktop/src-tauri/target/release/bundle/nsis/*.exe | head -n 1)
           cp "$src" "$RUNNER_TEMP/out/wojia-windows-v${{ needs.web.outputs.version }}-build${{ github.run_number }}-setup.exe"
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v6
         with:
           name: windows-setup
           path: ${{ runner.temp }}/out/*.exe
@@ -170,7 +170,7 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
           cache-dependency-path: mobile/package-lock.json
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v6
         with:
           name: web-dist
           path: web/dist
@@ -181,16 +181,23 @@ jobs:
           npx cap sync ios
           xcodebuild -version
 
-      - name: 只检查能否编译（还没有配置签名）
+      - name: 生成未签名的 IPA
         if: env.HAS_SIGNING != 'true'
         working-directory: mobile/ios/App
         run: |
-          echo "::warning::没有配置 iOS 签名证书和描述文件，这次只检查能否编译，不生成安装包。"
           xcodebuild -project App.xcodeproj -scheme App -configuration Release \
             -destination 'generic/platform=iOS' \
-            CODE_SIGNING_ALLOWED=NO \
+            -derivedDataPath "$RUNNER_TEMP/dd" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             MARKETING_VERSION="$VERSION_NAME" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
             build
+
+          APP=$(find "$RUNNER_TEMP/dd/Build/Products/Release-iphoneos" -maxdepth 1 -name '*.app' | head -n 1)
+          if [ -z "$APP" ]; then echo "::error::没有找到编译出的 .app"; exit 1; fi
+          mkdir -p "$RUNNER_TEMP/ipa/Payload" "$RUNNER_TEMP/out"
+          cp -R "$APP" "$RUNNER_TEMP/ipa/Payload/"
+          (cd "$RUNNER_TEMP/ipa" && zip -qry "$RUNNER_TEMP/out/wojia-ios-v${VERSION_NAME}-build${BUILD_NUMBER}-unsigned.ipa" Payload)
+          ls -la "$RUNNER_TEMP/out"
 
       - name: 导入签名证书和描述文件
         if: env.HAS_SIGNING == 'true'
@@ -287,11 +294,11 @@ jobs:
           rm -f "$KEY_FILE"
           echo "::notice::已上传到 App Store Connect，处理完成后（一般 10～30 分钟）会出现在 TestFlight 里。"
 
-      - uses: actions/upload-artifact@v5
-        if: env.HAS_SIGNING == 'true'
+      - uses: actions/upload-artifact@v6
         with:
           name: ios-ipa
           path: ${{ runner.temp }}/out/*.ipa
+          if-no-files-found: error
           retention-days: 30
 
       - name: 清理钥匙串
@@ -304,7 +311,7 @@ jobs:
     if: always() && github.event_name == 'push' && needs.web.result == 'success'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v6
         with:
           pattern: '{android-apk,windows-setup,ios-ipa}'
           path: out
@@ -322,7 +329,7 @@ jobs:
 
           - 安卓：下载 .apk，在手机上打开安装（需要允许「安装未知来源应用」）
           - Windows：下载 -setup.exe，双击安装
-          - iOS：请在 TestFlight App 里安装；.ipa 文件不能直接装到 iPhone 上
+          - iOS：文件名带 -unsigned 的 .ipa 没有签名，需要用自己的证书签名后再安装；配置了签名 Secrets 时会生成已签名的 .ipa 并上传 TestFlight
 
           各平台构建结果：安卓 ${{ needs.android.result }}，Windows ${{ needs.windows.result }}，iOS ${{ needs.ios.result }}
           EOF

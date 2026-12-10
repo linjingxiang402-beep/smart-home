@@ -155,7 +155,9 @@ jobs:
   ios:
     name: iOS（TestFlight）
     needs: web
-    runs-on: macos-latest
+    # GitHub 的 Apple 芯片 macOS 机器经常排不上队，默认用 Intel 的；
+    # 想换回来，在仓库 Settings → Secrets and variables → Actions → Variables 里加 IOS_RUNNER = macos-latest
+    runs-on: ${{ vars.IOS_RUNNER || 'macos-15-intel' }}
     env:
       VERSION_NAME: ${{ needs.web.outputs.version }}
       BUILD_NUMBER: ${{ github.run_number }}

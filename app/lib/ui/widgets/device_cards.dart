@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../format.dart';
@@ -14,7 +16,14 @@ import 'dialogs.dart';
 enum LoadStatus { ok, loading, offline }
 
 class LightCard extends StatelessWidget {
-  const LightCard({super.key, required this.name, required this.on, required this.status, required this.onChanged, this.big = false});
+  const LightCard({
+    super.key,
+    required this.name,
+    required this.on,
+    required this.status,
+    required this.onChanged,
+    this.big = false,
+  });
   final String name;
   final bool on;
   final LoadStatus status;
@@ -90,20 +99,20 @@ class RoomAllCard extends StatelessWidget {
 // ---------------------------------------------------------------- 空调
 
 Color acModeColor(AcMode m) => switch (m) {
-      AcMode.cool => C.cool,
-      AcMode.heat => C.heat,
-      AcMode.dry => C.dry,
-      AcMode.fan => C.fan,
-      AcMode.auto => C.auto,
-    };
+  AcMode.cool => C.cool,
+  AcMode.heat => C.heat,
+  AcMode.dry => C.dry,
+  AcMode.fan => C.fan,
+  AcMode.auto => C.auto,
+};
 
 IconData acModeIcon(AcMode m) => switch (m) {
-      AcMode.cool => Icons.ac_unit_rounded,
-      AcMode.heat => Icons.local_fire_department_outlined,
-      AcMode.dry => Icons.water_drop_outlined,
-      AcMode.fan => Icons.air_rounded,
-      AcMode.auto => Icons.hdr_auto_outlined,
-    };
+  AcMode.cool => Icons.ac_unit_rounded,
+  AcMode.heat => Icons.local_fire_department_outlined,
+  AcMode.dry => Icons.water_drop_outlined,
+  AcMode.fan => Icons.air_rounded,
+  AcMode.auto => Icons.hdr_auto_outlined,
+};
 
 /// 空调用红外控制：只能发指令，读不到空调真实状态。
 /// 每次都把电源、模式、温度、风速一起发出去，界面显示的是「上次设置」。
@@ -122,6 +131,9 @@ class _AcCardState extends State<AcCard> {
   int? _draftTemp;
   Timer? _timer;
 
+  /// 正在拖温度条：手指位置对应的温度（带小数，温度条跟着手指走）
+  double? _dragTemp;
+
   @override
   void dispose() {
     _timer?.cancel();
@@ -139,23 +151,31 @@ class _AcCardState extends State<AcCard> {
 
     void send(AcSetting s) => widget.onSend(s.copyWith(temp: temp));
 
-    void bump(int delta) {
-      final next = (temp + delta).clamp(acTempMin, acTempMax);
-      if (next == temp) return;
-      setState(() => _draftTemp = next);
+    void commit(int next, Duration delay) {
       _timer?.cancel();
-      _timer = Timer(const Duration(milliseconds: 700), () {
-        widget.onSend(current.copyWith(temp: next));
+      _timer = Timer(delay, () {
+        if (next != current.temp) widget.onSend(current.copyWith(temp: next));
         if (mounted) setState(() => _draftTemp = null);
       });
     }
+
+    void bump(int delta) {
+      final next = (temp + delta).clamp(acTempMin, acTempMax);
+      if (next == temp) return;
+      HapticFeedback.selectionClick();
+      setState(() => _draftTemp = next);
+      commit(next, const Duration(milliseconds: 700));
+    }
+
+    final canAdjust = on && !offline;
+    const range = acTempMax - acTempMin;
 
     final lastAt = widget.state?.lastAt;
     final sub = last == null
         ? '上次设置：还没有操作过'
         : '上次设置：${last.power ? '${last.mode.label} · ${last.temp}℃ · ${last.fan.label}风' : '关闭'}'
-            '${lastAt != null ? ' · ${ago(lastAt, widget.now)}' : ''}';
-    final pct = (temp - acTempMin) / (acTempMax - acTempMin);
+              '${lastAt != null ? ' · ${ago(lastAt, widget.now)}' : ''}';
+    final pct = ((_dragTemp ?? temp.toDouble()) - acTempMin) / range;
 
     return GlassCard(
       child: Column(
@@ -163,74 +183,134 @@ class _AcCardState extends State<AcCard> {
         children: [
           CardHead(icon: Icons.hvac_rounded, color: color, active: on, title: '空调', sub: sub),
           const SizedBox(height: 14),
-          LayoutBuilder(builder: (context, c) {
-            final showLabels = c.maxWidth > 300;
-            return Row(
-              children: [
-                _ModeButton(
-                  icon: Icons.power_settings_new_rounded,
-                  label: on ? '关闭' : '打开',
-                  showLabel: showLabels,
-                  power: true,
-                  active: on,
-                  color: C.text,
-                  onTap: offline ? null : () => send(current.copyWith(power: !on)),
-                ),
-                for (final m in AcMode.values)
+          LayoutBuilder(
+            builder: (context, c) {
+              final showLabels = c.maxWidth > 300;
+              return Row(
+                children: [
                   _ModeButton(
-                    icon: acModeIcon(m),
-                    label: m.label,
+                    icon: Icons.power_settings_new_rounded,
+                    label: on ? '关闭' : '打开',
                     showLabel: showLabels,
-                    active: on && current.mode == m,
-                    color: acModeColor(m),
-                    // 关着的时候点模式 = 用这个模式开机
-                    onTap: offline ? null : () => send(current.copyWith(power: true, mode: m)),
+                    power: true,
+                    active: on,
+                    color: C.text,
+                    onTap: offline ? null : () => send(current.copyWith(power: !on)),
                   ),
-              ],
-            );
-          }),
+                  for (final m in AcMode.values)
+                    _ModeButton(
+                      icon: acModeIcon(m),
+                      label: m.label,
+                      showLabel: showLabels,
+                      active: on && current.mode == m,
+                      color: acModeColor(m),
+                      // 关着的时候点模式 = 用这个模式开机
+                      onTap: offline ? null : () => send(current.copyWith(power: true, mode: m)),
+                    ),
+                ],
+              );
+            },
+          ),
           const SizedBox(height: 12),
           Row(
             children: [
-              StepButton(label: '−', semantic: '降低温度', onTap: !on || offline || temp <= acTempMin ? null : () => bump(-1)),
+              StepButton(label: '−', semantic: '降低温度', onTap: !canAdjust || temp <= acTempMin ? null : () => bump(-1)),
               const SizedBox(width: 4),
               Expanded(
-                child: Container(
-                  height: 52,
-                  clipBehavior: Clip.antiAlias,
-                  decoration: BoxDecoration(color: const Color(0x33000000), borderRadius: BorderRadius.circular(R.sm)),
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      Positioned.fill(
-                        child: TweenAnimationBuilder<double>(
-                          tween: Tween(end: on ? (pct < 0.08 ? 0.08 : pct) : 0),
-                          duration: const Duration(milliseconds: 500),
-                          curve: Motion.ease,
-                          builder: (context, f, _) => FractionallySizedBox(
-                            alignment: Alignment.centerLeft,
-                            widthFactor: f,
-                            child: AnimatedContainer(
-                              duration: Motion.color,
-                              decoration: BoxDecoration(
-                                color: color.withValues(alpha: 0.55),
-                                borderRadius: BorderRadius.circular(R.sm),
+                // 温度条：手指左右拖就能调温度（往右 = 升温），每过 1 度轻轻震一下
+                child: LayoutBuilder(
+                  builder: (context, c) {
+                    final perDegree = c.maxWidth / range;
+                    return GestureDetector(
+                      dragStartBehavior: DragStartBehavior.down,
+                      onHorizontalDragStart: !canAdjust
+                          ? null
+                          : (_) {
+                              _timer?.cancel();
+                              setState(() => _dragTemp = temp.toDouble());
+                            },
+                      onHorizontalDragUpdate: !canAdjust
+                          ? null
+                          : (d) {
+                              final t = (_dragTemp! + d.delta.dx / perDegree).clamp(acTempMin - 0.4, acTempMax + 0.4);
+                              final next = t.round().clamp(acTempMin, acTempMax);
+                              if (next != (_draftTemp ?? current.temp)) HapticFeedback.selectionClick();
+                              setState(() {
+                                _dragTemp = t;
+                                _draftTemp = next;
+                              });
+                            },
+                      onHorizontalDragEnd: !canAdjust
+                          ? null
+                          : (_) {
+                              setState(() => _dragTemp = null);
+                              commit(_draftTemp ?? current.temp, const Duration(milliseconds: 250));
+                            },
+                      onHorizontalDragCancel: () => setState(() => _dragTemp = null),
+                      child: Container(
+                        height: 52,
+                        clipBehavior: Clip.antiAlias,
+                        decoration: BoxDecoration(
+                          color: const Color(0x33000000),
+                          borderRadius: BorderRadius.circular(R.sm),
+                        ),
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            Positioned.fill(
+                              child: TweenAnimationBuilder<double>(
+                                tween: Tween(end: on ? (pct < 0.08 ? 0.08 : pct.clamp(0.0, 1.0)) : 0),
+                                // 拖的时候直接跟手，松手 / 点按钮时再用动画
+                                duration: _dragTemp != null ? Duration.zero : const Duration(milliseconds: 500),
+                                curve: Motion.ease,
+                                builder: (context, f, _) => FractionallySizedBox(
+                                  alignment: Alignment.centerLeft,
+                                  widthFactor: f,
+                                  child: AnimatedContainer(
+                                    duration: Motion.color,
+                                    alignment: Alignment.centerRight,
+                                    padding: const EdgeInsets.only(right: 7),
+                                    decoration: BoxDecoration(
+                                      color: color.withValues(alpha: 0.55),
+                                      borderRadius: BorderRadius.circular(R.sm),
+                                    ),
+                                    // 右边缘的小把手：提示可以拖
+                                    child: AnimatedOpacity(
+                                      opacity: canAdjust ? 1 : 0,
+                                      duration: Motion.color,
+                                      child: Container(
+                                        width: 4,
+                                        height: 22,
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xB3FFFFFF),
+                                          borderRadius: BorderRadius.circular(2),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
                               ),
                             ),
-                          ),
+                            AnimatedFg(
+                              color: on ? C.text : C.faint,
+                              child: Text(
+                                '$temp ℃',
+                                style: const TextStyle(
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w600,
+                                  fontFeatures: [FontFeature.tabularFigures()],
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      AnimatedFg(
-                        color: on ? C.text : C.faint,
-                        child: Text('$temp ℃',
-                            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600, fontFeatures: [FontFeature.tabularFigures()])),
-                      ),
-                    ],
-                  ),
+                    );
+                  },
                 ),
               ),
               const SizedBox(width: 4),
-              StepButton(label: '+', semantic: '升高温度', onTap: !on || offline || temp >= acTempMax ? null : () => bump(1)),
+              StepButton(label: '+', semantic: '升高温度', onTap: !canAdjust || temp >= acTempMax ? null : () => bump(1)),
             ],
           ),
           const SizedBox(height: 12),
@@ -320,10 +400,7 @@ class _ModeButton extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Icon(icon, size: 22),
-                      if (showLabel) ...[
-                        const SizedBox(height: 3),
-                        Text(label, style: const TextStyle(fontSize: 12)),
-                      ],
+                      if (showLabel) ...[const SizedBox(height: 3), Text(label, style: const TextStyle(fontSize: 12))],
                     ],
                   ),
                 ),
@@ -355,50 +432,57 @@ class TvCard extends StatelessWidget {
         : '上次指令：${lastKey.label}${lastAt != null ? ' · ${ago(lastAt, now)}' : ''}';
 
     Widget stepper(String label, TvKey down, TvKey up) => Padding(
-          padding: const EdgeInsets.only(top: 12),
-          child: Row(
-            children: [
-              StepButton(label: '−', semantic: '$label减', onTap: offline ? null : () => onKey(down)),
-              const SizedBox(width: 4),
-              Expanded(
-                child: Container(
-                  height: 52,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(color: C.chip, borderRadius: BorderRadius.circular(R.sm)),
-                  child: Text(label, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
-                ),
-              ),
-              const SizedBox(width: 4),
-              StepButton(label: '+', semantic: '$label加', onTap: offline ? null : () => onKey(up)),
-            ],
+      padding: const EdgeInsets.only(top: 12),
+      child: Row(
+        children: [
+          StepButton(label: '−', semantic: '$label减', onTap: offline ? null : () => onKey(down)),
+          const SizedBox(width: 4),
+          Expanded(
+            child: Container(
+              height: 52,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: C.chip, borderRadius: BorderRadius.circular(R.sm)),
+              child: Text(label, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+            ),
           ),
-        );
+          const SizedBox(width: 4),
+          StepButton(label: '+', semantic: '$label加', onTap: offline ? null : () => onKey(up)),
+        ],
+      ),
+    );
 
     Widget big(IconData icon, String label, TvKey key) => Expanded(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 3),
-            child: AnimatedOpacity(
-              opacity: offline ? 0.4 : 1,
-              duration: Motion.color,
-              child: Pressable(
-                enabled: !offline,
-                scale: 0.94,
-                onTap: () => onKey(key),
-                child: HoverBuilder(
-                  builder: (context, hover) => AnimatedContainer(
-                    duration: Motion.fade,
-                    height: 52,
-                    decoration: BoxDecoration(color: hover ? C.chipHover : C.chip, borderRadius: BorderRadius.circular(R.sm)),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [Icon(icon, size: 22, color: C.text), const SizedBox(width: 8), Text(label, style: const TextStyle(fontSize: 16))],
-                    ),
-                  ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 3),
+        child: AnimatedOpacity(
+          opacity: offline ? 0.4 : 1,
+          duration: Motion.color,
+          child: Pressable(
+            enabled: !offline,
+            scale: 0.94,
+            onTap: () => onKey(key),
+            child: HoverBuilder(
+              builder: (context, hover) => AnimatedContainer(
+                duration: Motion.fade,
+                height: 52,
+                decoration: BoxDecoration(
+                  color: hover ? C.chipHover : C.chip,
+                  borderRadius: BorderRadius.circular(R.sm),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(icon, size: 22, color: C.text),
+                    const SizedBox(width: 8),
+                    Text(label, style: const TextStyle(fontSize: 16)),
+                  ],
                 ),
               ),
             ),
           ),
-        );
+        ),
+      ),
+    );
 
     return GlassCard(
       child: Column(
@@ -406,10 +490,12 @@ class TvCard extends StatelessWidget {
         children: [
           CardHead(icon: Icons.tv_rounded, color: C.cool, title: device.name, sub: sub),
           const SizedBox(height: 14),
-          Row(children: [
-            big(Icons.power_settings_new_rounded, '开 / 关', TvKey.power),
-            big(Icons.volume_off_outlined, '静音', TvKey.mute),
-          ]),
+          Row(
+            children: [
+              big(Icons.power_settings_new_rounded, '开 / 关', TvKey.power),
+              big(Icons.volume_off_outlined, '静音', TvKey.mute),
+            ],
+          ),
           stepper('音量', TvKey.volDown, TvKey.volUp),
           stepper('频道', TvKey.chDown, TvKey.chUp),
           const Note('电视也是红外遥控，电源键是「开 / 关切换」，看不到电视现在开着还是关着。'),
@@ -439,6 +525,7 @@ class PcCard extends StatelessWidget {
   final VoidCallback onPowerOn;
 
   Future<void> _confirm(BuildContext context, bool? running) async {
+    // 滑动开机之后仍然要在对话框里确认一次（断电有风险）
     final ok = await showAppDialog<bool>(
       context,
       (context) => ConfirmDialog(
@@ -461,13 +548,16 @@ class PcCard extends StatelessWidget {
   }
 
   void _shutdownHelp(BuildContext context) => showAppDialog<void>(
-        context,
-        (context) => const AppDialog(title: '怎么关电脑', children: [
-          P('请用远程桌面连上电脑，在电脑里点「开始 → 电源 → 关机」。'),
-          P('不要用这个 App 直接给插座断电，那样相当于拔电源，可能丢失文件、损坏系统。'),
-          P('关机后插座会保持通电，下次开机时 App 会先断电再通电。', muted: true),
-        ]),
-      );
+    context,
+    (context) => const AppDialog(
+      title: '怎么关电脑',
+      children: [
+        P('请用远程桌面连上电脑，在电脑里点「开始 → 电源 → 关机」。'),
+        P('不要用这个 App 直接给插座断电，那样相当于拔电源，可能丢失文件、损坏系统。'),
+        P('关机后插座会保持通电，下次开机时 App 会先断电再通电。', muted: true),
+      ],
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -477,12 +567,12 @@ class PcCard extends StatelessWidget {
     final plug = s == null
         ? '读取中…'
         : !s.online
-            ? '插座离线'
-            : s.cycling
-                ? '插座重启中'
-                : s.plugOn
-                    ? '插座通电'
-                    : '插座断电';
+        ? '插座离线'
+        : s.cycling
+        ? '插座重启中'
+        : s.plugOn
+        ? '插座通电'
+        : '插座断电';
     final plugOn = s?.plugOn ?? false;
 
     return GlassCard(
@@ -500,7 +590,10 @@ class PcCard extends StatelessWidget {
               duration: Motion.color,
               margin: const EdgeInsets.only(left: 8),
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(color: plugOn ? const Color(0x295FD39A) : C.chip, borderRadius: BorderRadius.circular(16)),
+              decoration: BoxDecoration(
+                color: plugOn ? const Color(0x295FD39A) : C.chip,
+                borderRadius: BorderRadius.circular(16),
+              ),
               child: Text(plug, style: TextStyle(fontSize: 12, color: plugOn ? C.ok : C.muted)),
             ),
           ),
@@ -520,12 +613,19 @@ class PcCard extends StatelessWidget {
                   switchOutCurve: Motion.easeIn,
                   transitionBuilder: (child, a) => FadeTransition(
                     opacity: a,
-                    child: SlideTransition(position: Tween(begin: const Offset(0, 0.35), end: Offset.zero).animate(a), child: child),
+                    child: SlideTransition(
+                      position: Tween(begin: const Offset(0, 0.35), end: Offset.zero).animate(a),
+                      child: child,
+                    ),
                   ),
                   child: Text(
                     '${s?.powerW ?? '—'}',
                     key: ValueKey(s?.powerW),
-                    style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w700, fontFeatures: [FontFeature.tabularFigures()]),
+                    style: const TextStyle(
+                      fontSize: 32,
+                      fontWeight: FontWeight.w700,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
                   ),
                 ),
                 const Text(' W', style: TextStyle(fontSize: 16, color: C.muted)),
@@ -533,22 +633,14 @@ class PcCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: AppButton(
-                  label: '开机',
-                  icon: Icons.power_settings_new_rounded,
-                  kind: BtnKind.primary,
-                  large: true,
-                  expand: true,
-                  onPressed: busy ? null : () => _confirm(context, g.running),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(child: AppButton(label: '怎么关机', large: true, expand: true, onPressed: () => _shutdownHelp(context))),
-            ],
+          SlideToConfirm(
+            label: '向右滑动开机',
+            icon: Icons.power_settings_new_rounded,
+            enabled: !busy,
+            onConfirmed: () => _confirm(context, g.running),
           ),
+          const SizedBox(height: 8),
+          AppButton(label: '怎么关机', large: true, expand: true, onPressed: () => _shutdownHelp(context)),
           Note('开机原理：插座先断电 ${device.offSeconds} 秒再通电，电脑在 BIOS 里设置了「来电自动开机」。'),
         ],
       ),

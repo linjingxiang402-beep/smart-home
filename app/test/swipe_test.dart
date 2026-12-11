@@ -82,9 +82,14 @@ void main() {
       // 在卡片左边的空白处（不在任何卡片上）往右划 → 回到二楼
       await swipe(Offset(6, card.dy), 220);
       expectFloor('二楼', '空白处');
-      // 在楼层标签上往右划 → 一楼
-      await swipe(tester.getCenter(find.text('二楼').first), 220);
-      expectFloor('一楼', '楼层标签');
+      // 在楼层标签栏上划，方向和页面相反：拖的是高亮块，手往右 = 去右边那一层
+      Offset tabs() => tester.getCenter(find.text('二楼').first);
+      await swipe(tabs(), 120);
+      expectFloor('三楼', '标签栏往右');
+      await swipe(tabs(), -120);
+      expectFloor('二楼', '标签栏往左');
+      await swipe(tabs(), -120);
+      expectFloor('一楼', '标签栏再往左');
       // 在一楼往左推 → 二楼
       await swipe(card, -220);
       expectFloor('二楼', '一楼往左');

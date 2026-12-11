@@ -1,3 +1,5 @@
+import 'package:flutter/gestures.dart';
+
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -46,8 +48,12 @@ class TopBar extends StatelessWidget {
           const Icon(Icons.home_outlined, color: C.warm, size: 24),
           const SizedBox(width: 8),
           const Expanded(
-            child: Text('家庭控制面板',
-                maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
+            child: Text(
+              '家庭控制面板',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
+            ),
           ),
           sync,
           const SizedBox(width: 8),
@@ -55,10 +61,16 @@ class TopBar extends StatelessWidget {
             onTap: anyLightOn ? onAway : null,
             accent: true,
             semantic: '离家模式：全屋关灯',
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              const Icon(Icons.bedtime_outlined, size: 20, color: C.warm),
-              if (!narrow) ...[const SizedBox(width: 6), const Text('离家模式', style: TextStyle(fontSize: 15, color: C.warm))],
-            ]),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.bedtime_outlined, size: 20, color: C.warm),
+                if (!narrow) ...[
+                  const SizedBox(width: 6),
+                  const Text('离家模式', style: TextStyle(fontSize: 15, color: C.warm)),
+                ],
+              ],
+            ),
           ),
           const SizedBox(width: 8),
           _SettingsButton(kiosk: kiosk, onOpen: onSettings, onHint: onHint),
@@ -78,30 +90,30 @@ class _BarButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AnimatedOpacity(
-        opacity: onTap == null ? 0.4 : 1,
-        duration: Motion.color,
-        child: Pressable(
-          onTap: onTap,
-          enabled: onTap != null,
-          scale: 0.92,
-          semanticLabel: semantic,
-          child: HoverBuilder(
-            builder: (context, hover) => AnimatedContainer(
-              duration: Motion.fade,
-              height: 44,
-              width: round ? 44 : null,
-              padding: round ? null : const EdgeInsets.symmetric(horizontal: 14),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: hover && onTap != null ? C.chipHover : C.chip,
-                borderRadius: BorderRadius.circular(24),
-                border: Border.all(color: accent ? const Color(0x66F7C59F) : C.glassLine),
-              ),
-              child: child,
-            ),
+    opacity: onTap == null ? 0.4 : 1,
+    duration: Motion.color,
+    child: Pressable(
+      onTap: onTap,
+      enabled: onTap != null,
+      scale: 0.92,
+      semanticLabel: semantic,
+      child: HoverBuilder(
+        builder: (context, hover) => AnimatedContainer(
+          duration: Motion.fade,
+          height: 44,
+          width: round ? 44 : null,
+          padding: round ? null : const EdgeInsets.symmetric(horizontal: 14),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: hover && onTap != null ? C.chipHover : C.chip,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: accent ? const Color(0x66F7C59F) : C.glassLine),
           ),
+          child: child,
         ),
-      );
+      ),
+    ),
+  );
 }
 
 /// 中控屏模式下，设置按钮要「长按 1.2 秒」或「连点三下」才打开，防止老人误触。轻点一下会提示怎么打开。
@@ -203,12 +215,19 @@ class SyncStatus extends StatelessWidget {
             margin: const EdgeInsets.only(right: 6),
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
             decoration: BoxDecoration(color: const Color(0x24F7C59F), borderRadius: BorderRadius.circular(6)),
-            child: const Text('模拟', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: C.warm)),
+            child: const Text(
+              '模拟',
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: C.warm),
+            ),
           ),
         if (!narrow)
           Text(
             error != null ? '连接失败' : (updatedAt != null ? '已同步 ${clockWithSeconds(updatedAt!)}' : '连接中…'),
-            style: TextStyle(fontSize: 13, color: error != null ? C.danger : C.muted, fontFeatures: const [FontFeature.tabularFigures()]),
+            style: TextStyle(
+              fontSize: 13,
+              color: error != null ? C.danger : C.muted,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
           ),
       ],
     );
@@ -270,15 +289,26 @@ class _GreetingState extends State<Greeting> {
             children: [
               const Icon(Icons.calendar_today_outlined, size: 17, color: C.cool),
               const SizedBox(width: 6),
-              Text('${dateLabel(_now)} · ${clock(_now)}',
-                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, fontFeatures: [FontFeature.tabularFigures()])),
+              Text(
+                '${dateLabel(_now)} · ${clock(_now)}',
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
+              ),
             ],
           ),
           if (!widget.compact) ...[
             const SizedBox(height: 6),
             AnimatedSwitcher(
               duration: Motion.fade,
-              child: Text(widget.summary, key: ValueKey(widget.summary), textAlign: TextAlign.center, style: T.sub.copyWith(fontSize: 14)),
+              child: Text(
+                widget.summary,
+                key: ValueKey(widget.summary),
+                textAlign: TextAlign.center,
+                style: T.sub.copyWith(fontSize: 14),
+              ),
             ),
           ],
         ],
@@ -290,7 +320,13 @@ class _GreetingState extends State<Greeting> {
 // ---------------------------------------------------------------- 楼层标签
 
 class FloorTabs extends StatelessWidget {
-  const FloorTabs({super.key, required this.floors, required this.pager, required this.homeFloor, required this.lightsOn});
+  const FloorTabs({
+    super.key,
+    required this.floors,
+    required this.pager,
+    required this.homeFloor,
+    required this.lightsOn,
+  });
   final List<FloorConfig> floors;
   final FloorPagerController pager;
   final FloorId homeFloor;
@@ -301,80 +337,104 @@ class FloorTabs extends StatelessWidget {
     final n = floors.length;
     return Glass(
       padding: const EdgeInsets.all(6),
-      child: LayoutBuilder(builder: (context, c) {
-        final tabW = c.maxWidth / n;
-        return Stack(
-          children: [
-            // 高亮块跟着翻页的位置走（手指划的时候也跟着动）
-            AnimatedBuilder(
-              animation: pager.position,
-              builder: (context, child) => Positioned(
-                top: 0,
-                bottom: 0,
-                left: pager.position.value.clamp(-0.15, n - 0.85) * tabW,
-                width: tabW,
-                child: child!,
-              ),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: C.glassStrong,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: const Color(0x2EFFFFFF)),
-                  boxShadow: const [BoxShadow(color: Color(0x80000000), blurRadius: 20, spreadRadius: -8, offset: Offset(0, 6))],
+      child: LayoutBuilder(
+        builder: (context, c) {
+          final tabW = c.maxWidth / n;
+          // 在标签栏上划：拖的是高亮块，手往右 = 去右边那一层（和下面页面的划法分开）
+          return GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            dragStartBehavior: DragStartBehavior.down,
+            onHorizontalDragStart: (_) => pager.dragStart(),
+            onHorizontalDragUpdate: (d) => pager.dragUpdate(d.delta.dx / tabW),
+            onHorizontalDragEnd: (d) => pager.dragEnd(d.velocity.pixelsPerSecond.dx / tabW),
+            onHorizontalDragCancel: pager.dragCancel,
+            child: Stack(
+              children: [
+                // 高亮块跟着翻页的位置走（手指划的时候也跟着动）
+                AnimatedBuilder(
+                  animation: pager.position,
+                  builder: (context, child) => Positioned(
+                    top: 0,
+                    bottom: 0,
+                    left: pager.position.value.clamp(-0.15, n - 0.85) * tabW,
+                    width: tabW,
+                    child: child!,
+                  ),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: C.glassStrong,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: const Color(0x2EFFFFFF)),
+                      boxShadow: const [
+                        BoxShadow(color: Color(0x80000000), blurRadius: 20, spreadRadius: -8, offset: Offset(0, 6)),
+                      ],
+                    ),
+                  ),
                 ),
-              ),
-            ),
-            ListenableBuilder(
-              listenable: pager,
-              builder: (context, _) => Row(
-                children: [
-                  for (var i = 0; i < n; i++)
-                    Expanded(
-                      child: Pressable(
-                        scale: 0.96,
-                        onTap: () => pager.animateTo(i),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
-                          child: AnimatedFg(
-                            color: i == pager.index ? C.text : C.muted,
-                            child: Column(
-                              children: [
-                                Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
+                ListenableBuilder(
+                  listenable: pager,
+                  builder: (context, _) => Row(
+                    children: [
+                      for (var i = 0; i < n; i++)
+                        Expanded(
+                          child: Pressable(
+                            scale: 0.96,
+                            onTap: () => pager.animateTo(i),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+                              child: AnimatedFg(
+                                color: i == pager.index ? C.text : C.muted,
+                                child: Column(
                                   children: [
-                                    Flexible(
-                                      child: Text(floors[i].name,
-                                          maxLines: 1, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+                                    Row(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        Flexible(
+                                          child: Text(
+                                            floors[i].name,
+                                            maxLines: 1,
+                                            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
+                                          ),
+                                        ),
+                                        if (floors[i].id == homeFloor)
+                                          Container(
+                                            margin: const EdgeInsets.only(left: 6),
+                                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                                            decoration: BoxDecoration(
+                                              color: const Color(0x2E6CB8FF),
+                                              borderRadius: BorderRadius.circular(6),
+                                            ),
+                                            child: const Text(
+                                              '本层',
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w600,
+                                                color: C.cool,
+                                              ),
+                                            ),
+                                          ),
+                                      ],
                                     ),
-                                    if (floors[i].id == homeFloor)
-                                      Container(
-                                        margin: const EdgeInsets.only(left: 6),
-                                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                                        decoration:
-                                            BoxDecoration(color: const Color(0x2E6CB8FF), borderRadius: BorderRadius.circular(6)),
-                                        child: const Text('本层',
-                                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: C.cool)),
-                                      ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      (lightsOn[floors[i].id] ?? 0) > 0 ? '${lightsOn[floors[i].id]} 路灯亮着' : '灯全关',
+                                      maxLines: 1,
+                                      style: const TextStyle(fontSize: 13),
+                                    ),
                                   ],
                                 ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  (lightsOn[floors[i].id] ?? 0) > 0 ? '${lightsOn[floors[i].id]} 路灯亮着' : '灯全关',
-                                  maxLines: 1,
-                                  style: const TextStyle(fontSize: 13),
-                                ),
-                              ],
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                    ),
-                ],
-              ),
+                    ],
+                  ),
+                ),
+              ],
             ),
-          ],
-        );
-      }),
+          );
+        },
+      ),
     );
   }
 }
@@ -390,29 +450,34 @@ class GroupHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Glass(
-        radius: R.sm,
-        shadow: false,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-        child: Row(
-          children: [
-            Icon(icon, size: 19, color: C.text),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(title,
-                  maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
-            ),
-            DefaultTextStyle.merge(
-              style: const TextStyle(fontSize: 13, color: C.muted),
-              child: IconTheme.merge(
-                data: const IconThemeData(size: 14, color: C.muted),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  for (final w in info) Padding(padding: const EdgeInsets.only(left: 12), child: w),
-                ]),
-              ),
-            ),
-          ],
+    radius: R.sm,
+    shadow: false,
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+    child: Row(
+      children: [
+        Icon(icon, size: 19, color: C.text),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+          ),
         ),
-      );
+        DefaultTextStyle.merge(
+          style: const TextStyle(fontSize: 13, color: C.muted),
+          child: IconTheme.merge(
+            data: const IconThemeData(size: 14, color: C.muted),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [for (final w in info) Padding(padding: const EdgeInsets.only(left: 12), child: w)],
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 IconData roomIcon(String room) {
@@ -449,11 +514,16 @@ class RoomSection extends StatelessWidget {
         rows.add(a.child);
       } else {
         final b = items[++i];
-        rows.add(Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(child: a.child),
-          const SizedBox(width: 10),
-          Expanded(child: b.child),
-        ]));
+        rows.add(
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: a.child),
+              const SizedBox(width: 10),
+              Expanded(child: b.child),
+            ],
+          ),
+        );
       }
     }
     return Column(
@@ -478,27 +548,36 @@ class RoomColumns extends StatelessWidget {
   static const gap = 20.0;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
-        final w = c.maxWidth;
-        final cols = w < 560 ? 1 : ((w + gap) / (minColumn + gap)).floor().clamp(1, 6);
-        final columns = List.generate(cols, (_) => <Widget>[]);
-        final h = List.filled(cols, 0.0);
-        for (var i = 0; i < rooms.length; i++) {
-          var best = 0;
-          for (var k = 1; k < cols; k++) {
-            if (h[k] < h[best] - 1) best = k;
-          }
-          columns[best].add(Padding(padding: const EdgeInsets.only(bottom: gap), child: rooms[i]));
-          h[best] += heights[i] + gap;
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, c) {
+      final w = c.maxWidth;
+      final cols = w < 560 ? 1 : ((w + gap) / (minColumn + gap)).floor().clamp(1, 6);
+      final columns = List.generate(cols, (_) => <Widget>[]);
+      final h = List.filled(cols, 0.0);
+      for (var i = 0; i < rooms.length; i++) {
+        var best = 0;
+        for (var k = 1; k < cols; k++) {
+          if (h[k] < h[best] - 1) best = k;
         }
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            for (var k = 0; k < cols; k++) ...[
-              if (k > 0) const SizedBox(width: gap),
-              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: columns[k])),
-            ],
-          ],
+        columns[best].add(
+          Padding(
+            padding: const EdgeInsets.only(bottom: gap),
+            child: rooms[i],
+          ),
         );
-      });
+        h[best] += heights[i] + gap;
+      }
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var k = 0; k < cols; k++) ...[
+            if (k > 0) const SizedBox(width: gap),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: columns[k]),
+            ),
+          ],
+        ],
+      );
+    },
+  );
 }

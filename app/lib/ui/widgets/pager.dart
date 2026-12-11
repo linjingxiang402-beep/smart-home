@@ -31,10 +31,10 @@ class FloorPagerController extends ChangeNotifier {
     _dragStart = position.value.round();
   }
 
-  void dragUpdate(double dx) {
+  /// 拖动了多少「层」：正数 = 往下一层方向
+  void dragUpdate(double pages) {
     final v = position.value;
-    // 页面跟着手指走：手往左推 = 去下一层（下一层在右边，和楼层标签的顺序一致）
-    var delta = -dx / pageWidth;
+    var delta = pages;
     // 第一层再往回拉、最后一层再往前拉：像橡皮筋，越拉越拉不动
     final over = v < 0 ? -v : (v > count - 1 ? v - (count - 1) : 0.0);
     final pushingOut = (v <= 0 && delta < 0) || (v >= count - 1 && delta > 0);
@@ -42,9 +42,9 @@ class FloorPagerController extends ChangeNotifier {
     position.value = v + delta;
   }
 
-  void dragEnd(double velocityPx) {
+  /// 松手：velocity 是每秒几层（正数 = 往下一层方向）
+  void dragEnd(double velocity) {
     final v = position.value;
-    final velocity = -velocityPx / pageWidth; // 每秒几页（往下一层为正）
     int target;
     if (velocity.abs() > 0.5) {
       target = velocity > 0 ? v.floor() + 1 : v.ceil() - 1;
@@ -155,8 +155,9 @@ class FloorSwipe extends StatelessWidget {
     behavior: HitTestBehavior.translucent,
     dragStartBehavior: DragStartBehavior.down,
     onHorizontalDragStart: (_) => controller.dragStart(),
-    onHorizontalDragUpdate: (d) => controller.dragUpdate(d.delta.dx),
-    onHorizontalDragEnd: (d) => controller.dragEnd(d.velocity.pixelsPerSecond.dx),
+    // 页面跟着手指走：手往左推 = 去下一层（下一层在右边）
+    onHorizontalDragUpdate: (d) => controller.dragUpdate(-d.delta.dx / controller.pageWidth),
+    onHorizontalDragEnd: (d) => controller.dragEnd(-d.velocity.pixelsPerSecond.dx / controller.pageWidth),
     onHorizontalDragCancel: controller.dragCancel,
     child: child,
   );

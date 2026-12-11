@@ -55,19 +55,28 @@ void main() {
 
       expectFloor('一楼', '开始');
       final card = tester.getCenter(find.text('大厅灯带 1').first);
-      // 在灯的卡片上，从右往左划 → 二楼
-      await swipe(card, -220);
+      // 在灯的卡片上往右划 → 下一层（二楼）
+      await swipe(card, 220);
       expectFloor('二楼', '卡片上');
-      // 在卡片左边的空白处（不在任何卡片上）往右划 → 回到一楼
-      await swipe(Offset(6, card.dy), 220);
-      expectFloor('一楼', '空白处');
-      // 在楼层标签上划 → 二楼
+      // 在二楼再往右划 → 三楼
+      await swipe(card, 220);
+      expectFloor('三楼', '二楼往右');
+      // 最后一层再往右划 → 还是三楼（橡皮筋弹回）
+      await swipe(card, 220);
+      expectFloor('三楼', '最后一层往右');
+      // 在卡片左边的空白处（不在任何卡片上）往左划 → 回到二楼
+      await swipe(Offset(6, card.dy), -220);
+      expectFloor('二楼', '空白处');
+      // 在楼层标签上往左划 → 一楼
       await swipe(tester.getCenter(find.text('二楼').first), -220);
-      expectFloor('二楼', '楼层标签');
+      expectFloor('一楼', '楼层标签');
+      // 在一楼往右划 → 二楼
+      await swipe(card, 220);
+      expectFloor('二楼', '一楼往右');
       // 慢慢拖一点点就松手 → 弹回原来的楼层
       final g = await tester.startGesture(card, kind: PointerDeviceKind.touch);
       for (var i = 0; i < 6; i++) {
-        await g.moveBy(const Offset(-10, 0));
+        await g.moveBy(const Offset(10, 0));
         await tester.pump(const Duration(milliseconds: 50));
       }
       await tester.pump(const Duration(milliseconds: 300));

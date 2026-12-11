@@ -33,8 +33,8 @@ class FloorPagerController extends ChangeNotifier {
 
   void dragUpdate(double dx) {
     final v = position.value;
-    // 手往右划 = 去下一层（和楼层标签从左到右的顺序一致）
-    var delta = dx / pageWidth;
+    // 页面跟着手指走：手往左推 = 去下一层（下一层在右边，和楼层标签的顺序一致）
+    var delta = -dx / pageWidth;
     // 第一层再往回拉、最后一层再往前拉：像橡皮筋，越拉越拉不动
     final over = v < 0 ? -v : (v > count - 1 ? v - (count - 1) : 0.0);
     final pushingOut = (v <= 0 && delta < 0) || (v >= count - 1 && delta > 0);
@@ -44,7 +44,7 @@ class FloorPagerController extends ChangeNotifier {
 
   void dragEnd(double velocityPx) {
     final v = position.value;
-    final velocity = velocityPx / pageWidth; // 每秒几页（往右为正）
+    final velocity = -velocityPx / pageWidth; // 每秒几页（往下一层为正）
     int target;
     if (velocity.abs() > 0.5) {
       target = velocity > 0 ? v.floor() + 1 : v.ceil() - 1;
@@ -124,8 +124,8 @@ class _FloorPagerState extends State<FloorPager> {
       animation: c.position,
       child: page,
       builder: (context, child) {
-        // 下一层放在左边：手往右划时，当前楼层跟着手指往右移，下一层从左边进来
-        final offset = (c.position.value - k) * _pageWidth;
+        // 下一层放在右边：手往左推时，当前楼层跟着手指往左移，下一层从右边进来
+        final offset = (k - c.position.value) * _pageWidth;
         // 看不见的楼层不画（当前楼层始终参与排版，它决定高度）
         final visible = k == c.index || offset.abs() < _pageWidth - 0.5;
         return Offstage(

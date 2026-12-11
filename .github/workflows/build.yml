@@ -113,11 +113,23 @@ jobs:
       BUILD: ${{ github.run_number }}
     steps:
       - uses: actions/checkout@v5
-      - uses: subosito/flutter-action@v2
+      # subosito/flutter-action 在 Windows 上要用 unzip，现在的 Windows 机器没有，改成直接用 git 装 Flutter
+      - name: 缓存 Flutter
+        uses: actions/cache@v5
         with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          channel: stable
-          cache: true
+          path: |
+            C:\flutter
+            ~\AppData\Local\Pub\Cache
+          key: flutter-windows-${{ env.FLUTTER_VERSION }}-${{ hashFiles('app/pubspec.lock') }}
+          restore-keys: flutter-windows-${{ env.FLUTTER_VERSION }}-
+      - name: 安装 Flutter
+        shell: bash
+        run: |
+          if [ ! -x /c/flutter/bin/flutter ]; then
+            git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git /c/flutter
+          fi
+          echo "C:\flutter\bin" >> "$GITHUB_PATH"
+          /c/flutter/bin/flutter --version
       - name: 编译
         working-directory: app
         shell: bash

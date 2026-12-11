@@ -304,7 +304,7 @@ jobs:
   release:
     name: 发布「最新构建」
     needs: [check, android, windows, ios]
-    if: always() && github.event_name == 'push' && needs.check.result == 'success'
+    if: always() && needs.check.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v6

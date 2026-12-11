@@ -98,7 +98,7 @@ export function AcCard({ state, now, onSend }: Props) {
           −
         </button>
         <div className="temp-bar">
-          <div className="temp-fill" style={{ width: `${on ? Math.max(pct, 8) : 0}%` }} />
+          <div className="temp-fill" style={{ '--p': on ? Math.max(pct, 8) / 100 : 0 } as CSSProperties} />
           <span className="temp-text">{temp} ℃</span>
         </div>
         <button className="step-btn" disabled={!on || offline || temp >= AC_TEMP_MAX} onClick={() => bumpTemp(1)} aria-label="升高温度">

@@ -34,7 +34,9 @@
 --wallpaper: linear-gradient(rgba(10, 12, 20, 0.5), rgba(10, 12, 20, 0.5)), url('/wallpaper.jpg');
 ```
 
-前面那层半透明黑色用来压暗图片，让文字看得清。旧手机如果觉得卡，可以把 `--glass-blur` 调小或改成 `0px`。
+前面那层半透明黑色用来压暗图片，让文字看得清。背景图会整体模糊一次，卡片本身不做实时模糊，这样旧手机上滑动也不会掉帧。想让背景更清楚或更模糊，改 `.wallpaper::after` 里的 `blur(14px)`。
+
+**动画**：参考 Material 3 的强调曲线，只动 `transform` 和 `opacity`，全部交给系统合成器，不占 JS。三层楼的页面一直都在，切换时只移动一个图层；手指左右划时页面跟手，松手后按手指的速度滑到位。iOS 打开了 120Hz 高刷（`CADisableMinimumFrameDurationOnPhone`）。
 
 ## 目录结构
 

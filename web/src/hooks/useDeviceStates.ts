@@ -35,7 +35,8 @@ export function useDeviceStates(
     try {
       const next = await adapter.getStates();
       if (pending.current === 0 && startedWith === 0) {
-        setStates(next);
+        // 状态没变就保留原来的对象，界面不用重新渲染（动画中途不会因为轮询卡一下）
+        setStates((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
         setUpdatedAt(Date.now());
         setError(null);
       }

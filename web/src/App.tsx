@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { AcState, FloorId, PcState, StateMap, SwitchDevice, SwitchState, TvState } from '../../shared/types';
 import { adapter } from './adapters';
 import { MockAdapter } from './adapters/mock';
@@ -214,7 +214,7 @@ function Home({ onLogout }: { onLogout: () => void }) {
                     <AcCard
                       device={d}
                       state={states[d.id] as AcState | undefined}
-                      now={now}
+                      now={nowTick}
                       onSend={(setting) =>
                         send({ kind: 'ac', deviceId: d.id, setting }, (s) => ({
                           ...s,
@@ -230,7 +230,7 @@ function Home({ onLogout }: { onLogout: () => void }) {
                     <TvCard
                       device={d}
                       state={states[d.id] as TvState | undefined}
-                      now={now}
+                      now={nowTick}
                       onKey={(key) =>
                         send({ kind: 'tv', deviceId: d.id, key }, (s) => ({
                           ...s,
@@ -259,6 +259,20 @@ function Home({ onLogout }: { onLogout: () => void }) {
       </div>
     );
   };
+
+  // 三层楼的页面一直都在（翻页更顺），只在状态变化时重新生成；
+  // 「x 分钟前」不需要每秒更新，按 15 秒取整，避免每秒把三层楼都重画一遍
+  const nowTick = Math.floor(now / 15000) * 15000;
+  const pages = useMemo(
+    () =>
+      Object.fromEntries(floorOrder.map((f) => [f, <div className="rooms">{roomsOn(f).map(renderRoom)}</div>])) as Record<
+        FloorId,
+        ReactNode
+      >,
+    // renderRoom 里用到的 send / toast 是稳定的，只有状态和时间会变
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [states, nowTick],
+  );
 
   return (
     <>
@@ -295,7 +309,7 @@ function Home({ onLogout }: { onLogout: () => void }) {
           order={floorOrder}
           current={floor}
           onChange={setFloor}
-          render={(f) => <div className="rooms">{roomsOn(f).map(renderRoom)}</div>}
+          render={(f) => pages[f]}
         />
       </div>
 

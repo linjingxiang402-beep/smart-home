@@ -1,14 +1,5 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type TouchEvent } from 'react';
+import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import type { FloorId } from '../../../shared/types';
-
-interface Page {
-  floor: FloorId;
-  /** idle：正常显示；enter / exit：切换动画中 */
-  kind: 'idle' | 'enter' | 'exit';
-  dir?: 'next' | 'prev';
-  /** 松手时页面已经被拖动的距离，动画从这里接着走 */
-  from?: number;
-}
 
 interface Props {
   order: FloorId[];
@@ -17,125 +8,155 @@ interface Props {
   render: (floor: FloorId) => ReactNode;
 }
 
-/** 和 CSS 里 .page.enter / .page.exit 的动画时长一致 */
-const ANIM_MS = 480;
+/** 第 i 层对应的轨道位置，再加上手指拖动的距离 */
+const trackTransform = (i: number, dragPx = 0) =>
+  `translate3d(calc(${-i} * (100% + var(--page-gap)) + ${dragPx}px), 0, 0)`;
+
+/** 松手后滑到位的时长范围（毫秒）。划得越快，剩下的路走得越快 */
+const MIN_MS = 260;
+const MAX_MS = 460;
 
 /**
- * 楼层翻页：
- * - 切换楼层时，旧页面和新页面一起左右滑动（像 iPhone 的翻页）
- * - 手机上可以用手指左右划来换楼层，页面跟着手指走，松手后自己滑到位
+ * 楼层翻页。
+ *
+ * 为了顺滑，所有楼层的页面一直都在，并排放在一条「轨道」上。切换楼层时只移动这条轨道，
+ * 不会临时生成新页面，所以动画开头不会卡一下。轨道的移动交给系统的合成器来做，
+ * 不占用 JS，iPhone 上可以跑到 120 帧。
+ *
+ * 手机上手指左右划：轨道跟着手指走（直接改轨道自己的 transform，不经过 React 重新渲染，
+ * 也不用 CSS 变量——变量会传给页面里的每一个元素，每动一下都要重算整页样式），
+ * 松手后按手指的速度接着滑到位，或者弹回原来的楼层。
  */
 export function FloorPager({ order, current, onChange, render }: Props) {
-  const [pages, setPages] = useState<Page[]>([{ floor: current, kind: 'idle' }]);
-  const [drag, setDrag] = useState<{ x: number; active: boolean }>({ x: 0, active: false });
-  const shown = useRef(current);
-  const dragX = useRef(0);
+  const pagerRef = useRef<HTMLDivElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
+  const index = order.indexOf(current);
 
-  // 楼层变化 → 播放切换动画
+  // 触摸处理放在原生事件里，事件处理函数要读到最新的值
+  const latest = useRef({ order, index, onChange });
+  latest.current = { order, index, onChange };
+
   useEffect(() => {
-    const prev = shown.current;
-    if (current === prev) return;
-    shown.current = current;
-    const dir = order.indexOf(current) > order.indexOf(prev) ? 'next' : 'prev';
-    const from = dragX.current;
-    dragX.current = 0;
-    setDrag({ x: 0, active: false });
-    setPages([
-      { floor: prev, kind: 'exit', dir, from },
-      { floor: current, kind: 'enter', dir, from },
-    ]);
-    const t = setTimeout(() => setPages([{ floor: current, kind: 'idle' }]), ANIM_MS + 40);
-    return () => clearTimeout(t);
-  }, [current, order]);
+    const el = pagerRef.current;
+    const track = trackRef.current;
+    if (!el || !track) return;
 
-  // ---------- 手指左右划 ----------
-  const touch = useRef<{ x: number; y: number; t: number; lock: 'h' | 'v' | null } | null>(null);
-  const suppressClick = useRef(false);
-  const width = useRef(1);
+    let start: { x: number; y: number; lock: 'h' | 'v' | null } | null = null;
+    let samples: { x: number; t: number }[] = [];
+    let dragX = 0;
+    let suppressClick = false;
 
-  const onTouchStart = (e: TouchEvent) => {
-    if (e.touches.length !== 1 || pages.length > 1) return;
-    const p = e.touches[0];
-    touch.current = { x: p.clientX, y: p.clientY, t: Date.now(), lock: null };
-    width.current = (e.currentTarget as HTMLElement).clientWidth || 1;
-  };
+    const setDrag = (x: number, i = latest.current.index) => {
+      dragX = x;
+      track.style.transform = trackTransform(i, x);
+    };
 
-  const onTouchMove = (e: TouchEvent) => {
-    const s = touch.current;
-    if (!s) return;
-    const p = e.touches[0];
-    const dx = p.clientX - s.x;
-    const dy = p.clientY - s.y;
-    if (!s.lock) {
-      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
-      s.lock = Math.abs(dx) > Math.abs(dy) * 1.2 ? 'h' : 'v';
-    }
-    if (s.lock !== 'h') return;
-    const i = order.indexOf(current);
-    // 第一层再往右、最后一层再往左时，像橡皮筋一样只能拉动一点
-    const atEdge = (dx > 0 && i === 0) || (dx < 0 && i === order.length - 1);
-    const x = atEdge ? dx * 0.25 : dx;
-    dragX.current = x;
-    setDrag({ x, active: true });
-  };
+    const onStart = (e: TouchEvent) => {
+      if (e.touches.length !== 1) {
+        start = null;
+        return;
+      }
+      const p = e.touches[0];
+      start = { x: p.clientX, y: p.clientY, lock: null };
+      samples = [{ x: p.clientX, t: e.timeStamp }];
+    };
 
-  const onTouchEnd = () => {
-    const s = touch.current;
-    touch.current = null;
-    if (!s || s.lock !== 'h') return;
-    suppressClick.current = true;
-    setTimeout(() => (suppressClick.current = false), 60);
+    const onMove = (e: TouchEvent) => {
+      if (!start) return;
+      const p = e.touches[0];
+      const dx = p.clientX - start.x;
+      const dy = p.clientY - start.y;
+      if (!start.lock) {
+        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+        start.lock = Math.abs(dx) > Math.abs(dy) * 1.2 ? 'h' : 'v';
+        if (start.lock === 'h') track.style.transition = 'none';
+      }
+      if (start.lock !== 'h') return;
+      e.preventDefault(); // 横着划的时候不要让页面上下滚
+      samples.push({ x: p.clientX, t: e.timeStamp });
+      if (samples.length > 6) samples.shift();
 
-    const x = dragX.current;
-    const speed = Math.abs(x) / Math.max(1, Date.now() - s.t); // 像素 / 毫秒
-    const i = order.indexOf(current);
-    const passed = Math.abs(x) > width.current * 0.22 || (speed > 0.45 && Math.abs(x) > 30);
-    const next = x < 0 ? i + 1 : i - 1;
-    if (passed && next >= 0 && next < order.length) {
-      onChange(order[next]); // 动画从当前拖动的位置接着走
-    } else {
-      dragX.current = 0;
-      setDrag({ x: 0, active: false }); // 弹回原位
-    }
-  };
+      const { index: i, order: o } = latest.current;
+      const w = el.clientWidth || 1;
+      // 第一层再往右、最后一层再往左时像橡皮筋：越拉越拉不动
+      const atEdge = (dx > 0 && i === 0) || (dx < 0 && i === o.length - 1);
+      setDrag(atEdge ? (dx * 0.5) / (1 + Math.abs(dx) / w) : dx);
+    };
 
-  const animating = pages.length > 1 || drag.active;
+    const onEnd = () => {
+      const s = start;
+      start = null;
+      if (!s || s.lock !== 'h') return;
+      suppressClick = true;
+      setTimeout(() => (suppressClick = false), 80);
+
+      // 手指离开前最后一小段的速度（像素 / 毫秒）
+      const last = samples[samples.length - 1];
+      const first = samples.find((p) => last.t - p.t <= 100) ?? samples[0];
+      const v = last.t > first.t ? (last.x - first.x) / (last.t - first.t) : 0;
+
+      const { index: i, order: o, onChange: change } = latest.current;
+      const w = el.clientWidth || 1;
+      const x = dragX;
+      const flick = Math.abs(v) > 0.35 && Math.sign(v) === Math.sign(x);
+      const next = x < 0 ? i + 1 : i - 1;
+      const go = (Math.abs(x) > w * 0.35 || (flick && Math.abs(x) > 20)) && next >= 0 && next < o.length;
+
+      // 剩下的路程按手指的速度走：曲线开头的斜率约是 4，所以时长 ≈ 4 × 路程 / 速度
+      const remaining = go ? w - Math.abs(x) : Math.abs(x);
+      const speed = Math.max(Math.abs(v), 0.001);
+      const ms = Math.round(Math.min(MAX_MS, Math.max(MIN_MS, (4 * remaining) / speed)));
+      track.style.transition = '';
+      track.style.transitionDuration = `${ms}ms`;
+      // 同一帧里直接改好位置，避免等 React 重新渲染时先往回弹一下
+      setDrag(0, go ? next : i);
+      if (go) change(o[next]);
+    };
+
+    const onClick = (e: MouseEvent) => {
+      // 划完松手时不要误点到手指下面的按钮
+      if (suppressClick) {
+        e.stopPropagation();
+        e.preventDefault();
+      }
+    };
+
+    // 动画结束后恢复默认时长（点楼层标签切换用默认时长）
+    const onTransitionEnd = (e: TransitionEvent) => {
+      if (e.target === track) track.style.transitionDuration = '';
+    };
+
+    el.addEventListener('touchstart', onStart, { passive: true });
+    el.addEventListener('touchmove', onMove, { passive: false });
+    el.addEventListener('touchend', onEnd);
+    el.addEventListener('touchcancel', onEnd);
+    el.addEventListener('click', onClick, true);
+    el.addEventListener('transitionend', onTransitionEnd);
+    return () => {
+      el.removeEventListener('touchstart', onStart);
+      el.removeEventListener('touchmove', onMove);
+      el.removeEventListener('touchend', onEnd);
+      el.removeEventListener('touchcancel', onEnd);
+      el.removeEventListener('click', onClick, true);
+      el.removeEventListener('transitionend', onTransitionEnd);
+    };
+  }, []);
 
   return (
-    <div
-      className={`pager${animating ? ' animating' : ''}`}
-      onTouchStart={onTouchStart}
-      onTouchMove={onTouchMove}
-      onTouchEnd={onTouchEnd}
-      onTouchCancel={onTouchEnd}
-      onClickCapture={(e) => {
-        // 划动结束时不要误触到手指下面的按钮
-        if (suppressClick.current) {
-          e.stopPropagation();
-          e.preventDefault();
-        }
-      }}
-    >
-      {pages.map((p) => {
-        const style: CSSProperties =
-          p.kind === 'idle'
-            ? {
-                transform: drag.x ? `translate3d(${drag.x}px,0,0)` : undefined,
-                transition: drag.active ? 'none' : undefined,
-              }
-            : ({ '--from': `${p.from ?? 0}px` } as CSSProperties);
-        return (
-          <main
-            // 同一楼层从「进入」变成「正常」时保持同一个组件，不会重新创建
-            key={p.kind === 'exit' ? `${p.floor}-exit` : p.floor}
-            className={`page ${p.kind}${p.dir ? ` ${p.dir}` : ''}`}
-            style={style}
-            aria-hidden={p.kind === 'exit' || undefined}
+    <div ref={pagerRef} className="pager">
+      <div ref={trackRef} className="pager-track" style={{ transform: trackTransform(index) }}>
+        {order.map((f, k) => (
+          <section
+            key={f}
+            className={`page${k === index ? ' active' : ''}`}
+            style={{ '--k': k } as CSSProperties}
+            aria-hidden={k !== index || undefined}
+            inert={k !== index || undefined}
           >
-            {render(p.floor)}
-          </main>
-        );
-      })}
+            {render(f)}
+          </section>
+        ))}
+      </div>
     </div>
   );
 }

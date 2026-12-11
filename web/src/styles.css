@@ -3,6 +3,7 @@
  * 换背景图：把图片放到 web/public/wallpaper.jpg，然后把下面的 --wallpaper 改成
  *   linear-gradient(rgba(10, 12, 20, 0.5), rgba(10, 12, 20, 0.5)), url('/wallpaper.jpg')
  * 前面那层半透明黑色是为了压暗图片、让文字看得清，数字越大越暗。
+ * 背景图会被整体模糊一次（见 .wallpaper::after），卡片本身不做实时模糊，这样滑动才顺。
  */
 :root {
   --wallpaper: none;
@@ -13,7 +14,6 @@
   --glass: rgba(255, 255, 255, 0.07);
   --glass-strong: rgba(255, 255, 255, 0.11);
   --glass-line: rgba(255, 255, 255, 0.1);
-  --glass-blur: 18px;
   --chip: rgba(255, 255, 255, 0.08);
   --chip-hover: rgba(255, 255, 255, 0.14);
 
@@ -30,10 +30,18 @@
   --ok: #5fd39a;
   --danger: #ff6b5e;
 
-  /* 动画：iOS 风格的缓动。ease-out 用于移动和淡入淡出；spring 结尾带一点回弹，用于滑块 */
-  --ease-out: cubic-bezier(0.32, 0.72, 0, 1);
-  --ease-spring: cubic-bezier(0.34, 1.32, 0.64, 1);
-  --dur: 0.45s;
+  /*
+   * 动画（参考 Material 3 / Kazumi）：
+   * - ease：强调减速曲线，起步快、收尾很长很柔，用于所有移动
+   * - ease-std：标准曲线，用于颜色、透明度
+   * - 只动 transform 和 opacity，交给合成器，不会掉帧
+   */
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-std: cubic-bezier(0.2, 0, 0, 1);
+  --ease-in: cubic-bezier(0.3, 0, 0.8, 0.15);
+  --dur: 0.28s;
+  --dur-move: 0.36s;
+  --press: 0.08s;
 
   --radius: 1.5rem;
   --radius-sm: 1rem;
@@ -113,6 +121,9 @@ svg {
   background-image: var(--wallpaper);
   background-size: cover;
   background-position: center;
+  /* 背景图整体模糊一次，卡片看起来就是毛玻璃，但滑动时不用每帧重新模糊 */
+  filter: blur(14px) saturate(130%);
+  transform: scale(1.08);
 }
 
 /* ---------- 毛玻璃 ---------- */
@@ -120,14 +131,9 @@ svg {
   background: var(--glass);
   border: 1px solid var(--glass-line);
   border-radius: var(--radius);
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%);
-  backdrop-filter: blur(var(--glass-blur)) saturate(140%);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.18);
-}
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .glass {
-    background: rgba(40, 42, 58, 0.92);
-  }
+  /* 上亮下暗的一层光泽，模拟玻璃；不用 backdrop-filter（每张卡片每帧都要重新模糊，手机上会掉帧） */
+  background-image: linear-gradient(160deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0) 55%);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.16);
 }
 
 /* ---------- 顶栏 ---------- */
@@ -139,9 +145,7 @@ svg {
   align-items: center;
   justify-content: space-between;
   padding: max(0.625rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) 0.625rem max(1rem, env(safe-area-inset-left));
-  background: rgba(20, 22, 32, 0.55);
-  -webkit-backdrop-filter: blur(20px);
-  backdrop-filter: blur(20px);
+  background: rgba(16, 19, 30, 0.86);
   border-bottom: 1px solid var(--glass-line);
 }
 .topbar-title {
@@ -195,7 +199,7 @@ svg {
   margin-right: 0.375rem;
 }
 .topbar-btn {
-  transition: transform 0.3s var(--ease-spring), opacity 0.3s var(--ease-out);
+  transition: transform var(--dur-move) var(--ease), opacity var(--dur) var(--ease-std), background-color var(--dur) var(--ease-std);
   display: flex;
   align-items: center;
   height: 2.75rem;
@@ -251,9 +255,7 @@ svg {
   color: #ffd2cd;
   font-size: 0.9375rem;
   text-align: center;
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
-  animation: dialog-in 0.45s var(--ease-spring) both;
+  animation: dialog-in 0.36s var(--ease) both;
 }
 
 /* ---------- 主体 ---------- */
@@ -319,7 +321,7 @@ svg {
   flex-direction: column;
   align-items: center;
   color: var(--muted);
-  transition: color var(--dur) var(--ease-out), transform 0.3s var(--ease-spring);
+  transition: color var(--dur) var(--ease-std), transform var(--dur-move) var(--ease);
 }
 .floor-tab:active {
   transform: scale(0.96);
@@ -338,7 +340,7 @@ svg {
   background: var(--glass-strong);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18), 0 6px 20px -8px rgba(0, 0, 0, 0.5);
   transform: translate3d(calc(var(--i) * 100%), 0, 0);
-  transition: transform 0.55s var(--ease-spring);
+  transition: transform 0.42s var(--ease);
   will-change: transform;
 }
 .floor-name {
@@ -370,76 +372,38 @@ svg {
   margin-bottom: var(--gap);
 }
 
-/* ---------- 楼层翻页 ---------- */
+/* ---------- 楼层翻页 ----------
+ * 所有楼层并排放在一条轨道上，切换时只移动轨道（一个图层），不重新生成页面。
+ * 外面一圈留出空白再裁剪，卡片阴影不会被切掉，隔壁楼层也不会露出来。
+ */
 .pager {
+  --page-gap: 2.5rem;
+  --bleed: 1rem; /* 不能超过 .app 的左右内边距，否则手机上会出现横向滚动 */
   position: relative;
-  touch-action: pan-y; /* 竖着滚动交给浏览器，横着划由我们处理 */
-}
-.pager.animating {
   overflow: hidden;
+  margin: calc(-1 * var(--bleed));
+  padding: var(--bleed);
+  touch-action: pan-y; /* 竖着滚动交给浏览器，横着划由我们处理 */
+  pointer-events: none; /* 外圈空白不挡住上面的按钮 */
+}
+.pager-track {
+  position: relative;
+  /* 位置（transform）由 FloorPager.tsx 直接写在元素上 */
+  transition: transform 0.46s var(--ease);
+  will-change: transform;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
 }
 .page {
-  transition: transform 0.5s var(--ease-out);
-  will-change: transform;
-}
-.page.exit {
   position: absolute;
   top: 0;
   left: 0;
   right: 0;
-  pointer-events: none;
+  transform: translate3d(calc(var(--k) * (100% + var(--page-gap))), 0, 0);
+  pointer-events: auto;
 }
-.page.enter.next {
-  animation: page-in-next 0.48s var(--ease-out) both;
-}
-.page.exit.next {
-  animation: page-out-next 0.48s var(--ease-out) both;
-}
-.page.enter.prev {
-  animation: page-in-prev 0.48s var(--ease-out) both;
-}
-.page.exit.prev {
-  animation: page-out-prev 0.48s var(--ease-out) both;
-}
-@keyframes page-in-next {
-  from {
-    transform: translate3d(calc(100% + 1.5rem + var(--from, 0px)), 0, 0);
-    opacity: 0.6;
-  }
-  to {
-    transform: none;
-    opacity: 1;
-  }
-}
-@keyframes page-out-next {
-  from {
-    transform: translate3d(var(--from, 0px), 0, 0);
-    opacity: 1;
-  }
-  to {
-    transform: translate3d(calc(-100% - 1.5rem), 0, 0);
-    opacity: 0.6;
-  }
-}
-@keyframes page-in-prev {
-  from {
-    transform: translate3d(calc(-100% - 1.5rem + var(--from, 0px)), 0, 0);
-    opacity: 0.6;
-  }
-  to {
-    transform: none;
-    opacity: 1;
-  }
-}
-@keyframes page-out-prev {
-  from {
-    transform: translate3d(var(--from, 0px), 0, 0);
-    opacity: 1;
-  }
-  to {
-    transform: translate3d(calc(100% + 1.5rem), 0, 0);
-    opacity: 0.6;
-  }
+.page.active {
+  position: relative; /* 当前楼层决定页面高度 */
 }
 
 /* ---------- 房间分组：电脑上多栏，手机上单栏 ---------- */
@@ -508,10 +472,9 @@ svg {
   padding: 0.875rem;
   border-radius: var(--radius);
   transition:
-    background-color 0.5s var(--ease-out),
-    border-color 0.5s var(--ease-out),
-    box-shadow 0.5s var(--ease-out),
-    opacity 0.4s var(--ease-out);
+    background-color 0.4s var(--ease-std),
+    border-color 0.4s var(--ease-std),
+    opacity var(--dur) var(--ease-std);
 }
 .card.dim {
   opacity: 0.5;
@@ -535,15 +498,31 @@ svg {
   justify-content: center;
   font-size: 1.375rem;
   flex-shrink: 0;
+  position: relative;
   transition:
-    background-color var(--dur) var(--ease-out),
-    color var(--dur) var(--ease-out),
-    box-shadow 0.6s var(--ease-out);
+    background-color var(--dur) var(--ease-std),
+    color var(--dur) var(--ease-std);
+}
+/* 光晕单独放一层，只改透明度，不用每帧重画阴影 */
+.icon-circle::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  border-radius: 50%;
+  box-shadow: 0 0 18px -4px var(--accent, var(--warm));
+  opacity: 0;
+  transition: opacity 0.4s var(--ease-std);
+  pointer-events: none;
 }
 .icon-circle.active {
   color: var(--accent, var(--warm));
   background: rgba(255, 255, 255, 0.12);
-  box-shadow: 0 0 18px -4px var(--accent, var(--warm));
+}
+.icon-circle.active::after {
+  opacity: 1;
 }
 .card-text {
   flex: 1;
@@ -617,7 +596,7 @@ svg {
   white-space: nowrap;
   position: relative;
   z-index: 1;
-  transition: color var(--dur) var(--ease-out), transform 0.3s var(--ease-spring);
+  transition: color var(--dur) var(--ease-std), transform var(--dur-move) var(--ease);
 }
 .onoff button svg {
   margin-right: 0.25rem;
@@ -635,11 +614,26 @@ svg {
   border-radius: 0.8125rem;
   background: rgba(255, 255, 255, 0.16);
   transition:
-    transform 0.5s var(--ease-spring),
-    background-color var(--dur) var(--ease-out),
-    box-shadow var(--dur) var(--ease-out),
-    opacity 0.3s var(--ease-out);
+    transform 0.4s var(--ease),
+    background-color var(--dur) var(--ease-std),
+    opacity var(--dur) var(--ease-std);
   will-change: transform;
+}
+/* 开灯时滑块的光晕：单独一层，只渐变透明度 */
+.onoff-thumb::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  border-radius: inherit;
+  box-shadow: 0 4px 18px -4px rgba(247, 197, 159, 0.7);
+  opacity: 0;
+  transition: opacity 0.4s var(--ease-std);
+}
+.onoff.is-on .onoff-thumb::after {
+  opacity: 1;
 }
 .onoff.is-off .onoff-off {
   color: var(--text);
@@ -647,7 +641,6 @@ svg {
 .onoff.is-on .onoff-thumb {
   transform: translate3d(100%, 0, 0);
   background: var(--warm);
-  box-shadow: 0 4px 18px -4px rgba(247, 197, 159, 0.7);
 }
 .onoff.is-on .onoff-on {
   color: #4a2a10;
@@ -680,10 +673,10 @@ svg {
   color: var(--muted);
   font-size: 1.375rem;
   transition:
-    background-color var(--dur) var(--ease-out),
-    color var(--dur) var(--ease-out),
-    box-shadow var(--dur) var(--ease-out),
-    transform 0.3s var(--ease-spring);
+    background-color var(--dur) var(--ease-std),
+    color var(--dur) var(--ease-std),
+    box-shadow var(--dur) var(--ease-std),
+    transform var(--dur-move) var(--ease);
 }
 .mode-btn:active:not(:disabled) {
   transform: scale(0.92);
@@ -691,9 +684,6 @@ svg {
 .mode-btn span {
   font-size: 0.75rem;
   margin-top: 0.25rem;
-}
-.mode-btn:hover:not(:disabled) {
-  background: var(--chip);
 }
 .mode-btn.power {
   background: var(--chip);
@@ -736,7 +726,7 @@ svg {
   font-size: 1.75rem;
   line-height: 1;
   flex-shrink: 0;
-  transition: background-color 0.3s var(--ease-out), transform 0.3s var(--ease-spring);
+  transition: background-color var(--dur) var(--ease-std), transform var(--dur-move) var(--ease);
 }
 .step-btn:active:not(:disabled) {
   background: var(--chip-hover);
@@ -761,14 +751,18 @@ svg {
   background: var(--chip);
 }
 .temp-fill {
+  /* 满宽的一条，用平移露出一部分（只动 transform，不重新排版） */
   position: absolute;
   left: 0;
   top: 0;
   bottom: 0;
+  width: 100%;
   background: var(--accent, var(--cool));
   opacity: 0.55;
   border-radius: 1rem;
-  transition: width 0.55s var(--ease-spring), background-color var(--dur) var(--ease-out);
+  transform: translate3d(calc(var(--p, 0) * 100% - 100%), 0, 0);
+  transition: transform 0.5s var(--ease), background-color var(--dur) var(--ease-std);
+  will-change: transform;
 }
 .temp-text {
   position: relative;
@@ -817,7 +811,7 @@ svg {
   background: transparent;
   color: var(--muted);
   font-size: 0.9375rem;
-  transition: color var(--dur) var(--ease-out);
+  transition: color var(--dur) var(--ease-std);
 }
 .seg button.active {
   color: var(--text);
@@ -832,7 +826,7 @@ svg {
   border-radius: 0.6875rem;
   background: rgba(255, 255, 255, 0.16);
   transform: translate3d(calc(var(--i) * 100%), 0, 0);
-  transition: transform 0.5s var(--ease-spring);
+  transition: transform 0.4s var(--ease);
   will-change: transform;
 }
 
@@ -877,9 +871,10 @@ svg {
   font-size: 0.9375rem;
   white-space: nowrap;
   transition:
-    transform 0.3s var(--ease-spring),
-    background-color 0.3s var(--ease-out),
-    opacity 0.3s var(--ease-out);
+    transform var(--dur-move) var(--ease),
+    background-color var(--dur) var(--ease-std),
+    border-color var(--dur) var(--ease-std),
+    opacity var(--dur) var(--ease-std);
 }
 .btn svg {
   margin-right: 0.375rem;
@@ -930,24 +925,22 @@ svg {
   right: 0;
   bottom: 0;
   left: 0;
-  background: rgba(5, 6, 12, 0.55);
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
+  background: rgba(5, 6, 12, 0.62);
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 1rem;
   z-index: 10;
-  animation: fade-in 0.3s var(--ease-out) both;
+  animation: fade-in 0.3s var(--ease-std) both;
 }
 .overlay.closing {
-  animation: fade-out 0.22s var(--ease-out) both;
+  animation: fade-out 0.2s var(--ease-std) both;
 }
 .overlay .dialog {
-  animation: dialog-in 0.45s var(--ease-spring) both;
+  animation: dialog-in 0.4s var(--ease) both;
 }
 .overlay.closing .dialog {
-  animation: dialog-out 0.22s var(--ease-out) both;
+  animation: dialog-out 0.2s var(--ease-in) both;
 }
 @keyframes fade-in {
   from {
@@ -962,7 +955,7 @@ svg {
 @keyframes dialog-in {
   from {
     opacity: 0;
-    transform: translate3d(0, 1.5rem, 0) scale(0.94);
+    transform: translate3d(0, 1.25rem, 0) scale(0.96);
   }
 }
 @keyframes dialog-out {
@@ -1128,10 +1121,10 @@ svg {
   margin-top: 0.5rem;
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4);
   text-align: center;
-  animation: toast-in 0.5s var(--ease-spring) both;
+  animation: toast-in 0.4s var(--ease) both;
 }
 .toast.leaving {
-  animation: toast-out 0.3s var(--ease-out) both;
+  animation: toast-out 0.26s var(--ease-in) both;
 }
 @keyframes toast-in {
   from {
@@ -1232,6 +1225,55 @@ html.kiosk .hero {
 }
 html.kiosk .hero-summary {
   display: none;
+}
+
+/* ---------- 按下的手感 ----------
+ * 按下去很快（0.08 秒）缩一下，松手时按原来的曲线慢慢弹回，和原生 App 一样。
+ */
+.topbar-btn:active,
+.floor-tab:active,
+.onoff button:active,
+.mode-btn:active,
+.step-btn:active,
+.btn:active {
+  transition-duration: var(--press);
+}
+
+/* ---------- 电脑上：鼠标移上去时的反馈 ----------
+ * 只在有鼠标的设备上生效，手机上点完不会一直停在「悬停」状态。
+ */
+@media (hover: hover) and (pointer: fine) {
+  .btn:hover:not(:disabled) {
+    background-color: var(--chip-hover);
+    border-color: rgba(255, 255, 255, 0.18);
+  }
+  .btn-primary:hover:not(:disabled) {
+    background-color: #86c6ff;
+  }
+  .btn-danger:hover:not(:disabled) {
+    background-color: #ff8579;
+  }
+  .topbar-btn:hover:not(:disabled) {
+    background-color: var(--chip-hover);
+  }
+  .mode-btn:hover:not(:disabled):not(.active) {
+    background-color: var(--chip);
+    color: var(--text);
+  }
+  .mode-btn.power:hover:not(:disabled):not(.active) {
+    background-color: var(--chip-hover);
+  }
+  .step-btn:hover:not(:disabled) {
+    background-color: var(--chip);
+  }
+  .floor-tab:hover,
+  .seg button:hover:not(:disabled),
+  .onoff button:hover:not(:disabled) {
+    color: var(--text);
+  }
+  .onoff.is-on .onoff-on:hover {
+    color: #4a2a10;
+  }
 }
 
 /* 系统设置了「减弱动态效果」时，不播放动画 */

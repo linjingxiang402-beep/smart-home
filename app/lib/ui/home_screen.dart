@@ -49,12 +49,12 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
-    _home = HomeController(
-      widget.adapter,
-      onError: (m) => _toasts.show(m, error: true),
-      onAuthLost: widget.onLogout,
+    _home = HomeController(widget.adapter, onError: (m) => _toasts.show(m, error: true), onAuthLost: widget.onLogout);
+    _pager = FloorPagerController(
+      vsync: this,
+      count: _order.length,
+      initial: _order.indexOf(s.homeFloor).clamp(0, _order.length - 1),
     );
-    _pager = FloorPagerController(vsync: this, count: _order.length, initial: _order.indexOf(s.homeFloor).clamp(0, _order.length - 1));
     _nowTimer = Timer.periodic(const Duration(seconds: 15), (_) => setState(() => _now = DateTime.now()));
     widget.settings.addListener(_onSettings);
     _onSettings();
@@ -122,10 +122,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       (context) => ConfirmDialog(
         title: '离家模式',
         confirmText: '全部关灯',
-        children: [
-          const P('关掉一楼到三楼所有的灯？'),
-          P('现在一共有 $totalOn 路灯亮着。空调、电视、电脑不受影响。', muted: true),
-        ],
+        children: [const P('关掉一楼到三楼所有的灯？'), P('现在一共有 $totalOn 路灯亮着。空调、电视、电脑不受影响。', muted: true)],
       ),
     );
     if (ok != true) return;
@@ -135,24 +132,24 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   }
 
   void _openSettings() => showAppDialog<void>(
-        context,
-        (context) => SettingsDialog(
-          store: widget.settings,
-          adapter: widget.adapter,
-          onResetMock: () async {
-            final a = widget.adapter;
-            if (a is MockAdapter) {
-              await a.reset();
-              await _home.refresh();
-              _toasts.show('模拟数据已重置');
-            }
-          },
-          onLogout: () {
-            Navigator.of(context).pop();
-            widget.onLogout();
-          },
-        ),
-      );
+    context,
+    (context) => SettingsDialog(
+      store: widget.settings,
+      adapter: widget.adapter,
+      onResetMock: () async {
+        final a = widget.adapter;
+        if (a is MockAdapter) {
+          await a.reset();
+          await _home.refresh();
+          _toasts.show('模拟数据已重置');
+        }
+      },
+      onLogout: () {
+        Navigator.of(context).pop();
+        widget.onLogout();
+      },
+    ),
+  );
 
   // ---------------- 统计
 
@@ -193,10 +190,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     final lightsOn = {for (final f in home.floors) f.id: _lightsOn(st, f.id)};
     final totalOn = lightsOn.values.fold(0, (a, b) => a + b);
     final acOn = home.devices.whereType<AcDevice>().where((d) => (st[d.id] as AcState?)?.last?.power ?? false).length;
-    final summary = [
-      totalOn > 0 ? '$totalOn 路灯亮着' : '全屋灯都关着',
-      if (acOn > 0) '$acOn 台空调上次是开着的',
-    ].join(' · ');
+    final summary = [totalOn > 0 ? '$totalOn 路灯亮着' : '全屋灯都关着', if (acOn > 0) '$acOn 台空调上次是开着的'].join(' · ');
     final mq = MediaQuery.of(context);
 
     return Column(
@@ -215,45 +209,53 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
           ),
         ),
         Expanded(
-          child: Scrollbar(
-            controller: _scroll,
-            child: SingleChildScrollView(
+          child: FloorSwipe(
+            controller: _pager,
+            child: Scrollbar(
               controller: _scroll,
-              padding: EdgeInsets.fromLTRB(16 + mq.padding.left, 20, 16 + mq.padding.right, 32 + mq.padding.bottom),
-              child: SmoothWheel(
+              child: SingleChildScrollView(
                 controller: _scroll,
-                enabled: isDesktopWheel,
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 1500),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Center(
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 864),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Greeting(name: s.name, summary: summary, compact: s.kiosk),
-                                const SizedBox(height: R.gap),
-                                FloorTabs(floors: home.floors, pager: _pager, homeFloor: s.homeFloor, lightsOn: lightsOn),
-                              ],
+                padding: EdgeInsets.fromLTRB(16 + mq.padding.left, 20, 16 + mq.padding.right, 32 + mq.padding.bottom),
+                child: SmoothWheel(
+                  controller: _scroll,
+                  enabled: isDesktopWheel,
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 1500),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 864),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Greeting(name: s.name, summary: summary, compact: s.kiosk),
+                                  const SizedBox(height: R.gap),
+                                  FloorTabs(
+                                    floors: home.floors,
+                                    pager: _pager,
+                                    homeFloor: s.homeFloor,
+                                    lightsOn: lightsOn,
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
-                        ),
-                        const SizedBox(height: R.gap),
-                        ListenableBuilder(
-                          listenable: _pager,
-                          builder: (context, _) => _FloorBar(
-                            name: floorName(_floor),
-                            canTurnOff: (lightsOn[_floor] ?? 0) > 0,
-                            onOff: _floorOff,
+                          const SizedBox(height: R.gap),
+                          ListenableBuilder(
+                            listenable: _pager,
+                            builder: (context, _) => _FloorBar(
+                              name: floorName(_floor),
+                              canTurnOff: (lightsOn[_floor] ?? 0) > 0,
+                              onOff: _floorOff,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: R.gap),
-                        FloorPager(controller: _pager, builder: (context, k) => _floorPage(_order[k], st)),
-                      ],
+                          const SizedBox(height: R.gap),
+                          FloorPager(controller: _pager, builder: (context, k) => _floorPage(_order[k], st)),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -296,12 +298,16 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       final items = <GridItem>[];
       var est = 54.0;
       if (gangs.length > 1) {
-        items.add(GridItem(RoomAllCard(
-          onCount: onCount,
-          total: gangs.length,
-          big: big,
-          onChanged: (on) => _setGangs([for (final x in gangs) SwitchItem(x.panel.id, x.gang.code, on)]),
-        )));
+        items.add(
+          GridItem(
+            RoomAllCard(
+              onCount: onCount,
+              total: gangs.length,
+              big: big,
+              onChanged: (on) => _setGangs([for (final x in gangs) SwitchItem(x.panel.id, x.gang.code, on)]),
+            ),
+          ),
+        );
       }
       for (final d in g.devices) {
         switch (d) {
@@ -309,86 +315,107 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
             final x = st[d.id] as SwitchState?;
             for (final gang in d.gangs) {
               final isLast = identical(gang, gangs.last.gang) && gangs.last.panel.id == d.id;
-              items.add(GridItem(
-                LightCard(
-                  name: gang.name,
-                  on: x?.gangs[gang.code] ?? false,
-                  status: x == null ? LoadStatus.loading : (x.online ? LoadStatus.ok : LoadStatus.offline),
-                  big: big,
-                  onChanged: (on) => _toggle(d, gang.code, on),
+              items.add(
+                GridItem(
+                  LightCard(
+                    name: gang.name,
+                    on: x?.gangs[gang.code] ?? false,
+                    status: x == null ? LoadStatus.loading : (x.online ? LoadStatus.ok : LoadStatus.offline),
+                    big: big,
+                    onChanged: (on) => _toggle(d, gang.code, on),
+                  ),
+                  wide: lightCards.isOdd && isLast,
                 ),
-                wide: lightCards.isOdd && isLast,
-              ));
+              );
             }
           case AcDevice():
             est += 330;
-            items.add(GridItem(
-              AcCard(
-                state: st[d.id] as AcState?,
-                now: _now,
-                onSend: (setting) => _home.send(
-                  AcCommand(d.id, setting),
-                  (m) => {...m, d.id: AcState(online: true, last: setting, lastAt: DateTime.now().millisecondsSinceEpoch)},
+            items.add(
+              GridItem(
+                AcCard(
+                  state: st[d.id] as AcState?,
+                  now: _now,
+                  onSend: (setting) => _home.send(
+                    AcCommand(d.id, setting),
+                    (m) => {
+                      ...m,
+                      d.id: AcState(online: true, last: setting, lastAt: DateTime.now().millisecondsSinceEpoch),
+                    },
+                  ),
                 ),
+                wide: true,
               ),
-              wide: true,
-            ));
+            );
           case TvDevice():
             est += 320;
-            items.add(GridItem(
-              TvCard(
-                device: d,
-                state: st[d.id] as TvState?,
-                now: _now,
-                onKey: (key) => _home.send(
-                  TvCommand(d.id, key),
-                  (m) => {...m, d.id: TvState(online: true, lastKey: key, lastAt: DateTime.now().millisecondsSinceEpoch)},
+            items.add(
+              GridItem(
+                TvCard(
+                  device: d,
+                  state: st[d.id] as TvState?,
+                  now: _now,
+                  onKey: (key) => _home.send(
+                    TvCommand(d.id, key),
+                    (m) => {
+                      ...m,
+                      d.id: TvState(online: true, lastKey: key, lastAt: DateTime.now().millisecondsSinceEpoch),
+                    },
+                  ),
                 ),
+                wide: true,
               ),
-              wide: true,
-            ));
+            );
           case PcDevice():
             est += 250;
-            items.add(GridItem(
-              PcCard(
-                device: d,
-                state: st[d.id] as PcState?,
-                onPowerOn: () async {
-                  if (await _home.send(PcPowerOnCommand(d.id))) _toasts.show('插座已断电，${d.offSeconds} 秒后自动通电开机');
-                },
+            items.add(
+              GridItem(
+                PcCard(
+                  device: d,
+                  state: st[d.id] as PcState?,
+                  onPowerOn: () async {
+                    if (await _home.send(PcPowerOnCommand(d.id))) _toasts.show('插座已断电，${d.offSeconds} 秒后自动通电开机');
+                  },
+                ),
+                wide: true,
               ),
-              wide: true,
-            ));
+            );
         }
       }
       est += ((lightCards + 1) ~/ 2) * 158;
 
-      rooms.add(RoomSection(
-        header: GroupHeader(icon: roomIcon(g.room), title: g.room, info: [
-          if (gangs.isNotEmpty)
-            AnimatedFg(
-              color: onCount > 0 ? C.warm : C.muted,
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                const Icon(Icons.lightbulb_outline_rounded),
-                const SizedBox(width: 3),
-                Text('$onCount/${gangs.length}'),
-              ]),
-            ),
-          if (acLast != null)
-            Row(mainAxisSize: MainAxisSize.min, children: [
-              const Icon(Icons.hvac_rounded),
-              const SizedBox(width: 3),
-              Text('上次 $acLast'),
-            ]),
-          if (pcPower != null)
-            Row(mainAxisSize: MainAxisSize.min, children: [
-              const Icon(Icons.bolt_rounded),
-              const SizedBox(width: 3),
-              Text('$pcPower W'),
-            ]),
-        ]),
-        items: items,
-      ));
+      rooms.add(
+        RoomSection(
+          header: GroupHeader(
+            icon: roomIcon(g.room),
+            title: g.room,
+            info: [
+              if (gangs.isNotEmpty)
+                AnimatedFg(
+                  color: onCount > 0 ? C.warm : C.muted,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.lightbulb_outline_rounded),
+                      const SizedBox(width: 3),
+                      Text('$onCount/${gangs.length}'),
+                    ],
+                  ),
+                ),
+              if (acLast != null)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [const Icon(Icons.hvac_rounded), const SizedBox(width: 3), Text('上次 $acLast')],
+                ),
+              if (pcPower != null)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [const Icon(Icons.bolt_rounded), const SizedBox(width: 3), Text('$pcPower W')],
+                ),
+            ],
+          ),
+          items: items,
+        ),
+      );
       heights.add(est);
     }
     return RoomColumns(rooms: rooms, heights: heights);
@@ -403,21 +430,26 @@ class _FloorBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Glass(
-        radius: R.sm,
-        padding: const EdgeInsets.fromLTRB(16, 6, 6, 6),
-        child: Row(
-          children: [
-            const Icon(Icons.layers_outlined, size: 19),
-            const SizedBox(width: 8),
-            Expanded(
-              child: AnimatedSwitcher(
-                duration: Motion.fade,
-                layoutBuilder: (current, previous) => Stack(alignment: Alignment.centerLeft, children: [...previous, ?current]),
-                child: Text(name, key: ValueKey(name), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
-              ),
+    radius: R.sm,
+    padding: const EdgeInsets.fromLTRB(16, 6, 6, 6),
+    child: Row(
+      children: [
+        const Icon(Icons.layers_outlined, size: 19),
+        const SizedBox(width: 8),
+        Expanded(
+          child: AnimatedSwitcher(
+            duration: Motion.fade,
+            layoutBuilder: (current, previous) =>
+                Stack(alignment: Alignment.centerLeft, children: [...previous, ?current]),
+            child: Text(
+              name,
+              key: ValueKey(name),
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
             ),
-            AppButton(label: '关掉本层所有灯', onPressed: canTurnOff ? onOff : null),
-          ],
+          ),
         ),
-      );
+        AppButton(label: '关掉本层所有灯', onPressed: canTurnOff ? onOff : null),
+      ],
+    ),
+  );
 }

@@ -9,8 +9,8 @@ import '../theme.dart';
 /// 楼层标签的高亮块和翻页共用这一个值，所以手指划的时候高亮块也跟着走。
 class FloorPagerController extends ChangeNotifier {
   FloorPagerController({required TickerProvider vsync, required this.count, required int initial})
-      : index = initial,
-        position = AnimationController.unbounded(vsync: vsync, value: initial.toDouble());
+    : index = initial,
+      position = AnimationController.unbounded(vsync: vsync, value: initial.toDouble());
 
   final int count;
 
@@ -21,6 +21,41 @@ class FloorPagerController extends ChangeNotifier {
 
   /// 临界阻尼弹簧：不回弹，起步自然，收尾很柔；松手时带着手指的速度继续走
   static final _spring = SpringDescription.withDampingRatio(mass: 1, stiffness: 170, ratio: 1);
+
+  /// 一页的宽度（页面宽 + 空隙），由 FloorPager 排版时写进来，手势换算用
+  double pageWidth = 1;
+  int _dragStart = 0;
+
+  void dragStart() {
+    position.stop();
+    _dragStart = position.value.round();
+  }
+
+  void dragUpdate(double dx) {
+    final v = position.value;
+    var delta = -dx / pageWidth;
+    // 第一层再往右、最后一层再往左：像橡皮筋，越拉越拉不动
+    final over = v < 0 ? -v : (v > count - 1 ? v - (count - 1) : 0.0);
+    final pushingOut = (v <= 0 && delta < 0) || (v >= count - 1 && delta > 0);
+    if (pushingOut) delta *= 0.45 * (1 - over * 2).clamp(0.1, 1.0);
+    position.value = v + delta;
+  }
+
+  void dragEnd(double velocityPx) {
+    final v = position.value;
+    final velocity = -velocityPx / pageWidth; // 每秒几页
+    int target;
+    if (velocity.abs() > 0.5) {
+      target = velocity > 0 ? v.floor() + 1 : v.ceil() - 1;
+    } else {
+      target = v.round();
+    }
+    // 一次最多翻一层
+    target = target.clamp(_dragStart - 1, _dragStart + 1).clamp(0, count - 1);
+    animateTo(target, velocity: velocity);
+  }
+
+  void dragCancel() => animateTo(position.value.round());
 
   void animateTo(int i, {double velocity = 0}) {
     i = i.clamp(0, count - 1);
@@ -56,68 +91,29 @@ class FloorPager extends StatefulWidget {
 }
 
 class _FloorPagerState extends State<FloorPager> {
-  double _pageWidth = 1;
-  int _dragStart = 0;
+  double get _pageWidth => c.pageWidth;
 
   /// 每层一个固定的 key：切换楼层时页面只是换个位置，不会重新生成（不卡、状态也不丢）
   late final List<GlobalKey> _keys = List.generate(widget.controller.count, (_) => GlobalKey());
 
   FloorPagerController get c => widget.controller;
 
-  void _onStart(DragStartDetails _) {
-    c.position.stop();
-    _dragStart = c.position.value.round();
-  }
-
-  void _onUpdate(DragUpdateDetails d) {
-    final v = c.position.value;
-    var delta = -d.delta.dx / _pageWidth;
-    // 第一层再往右、最后一层再往左：像橡皮筋，越拉越拉不动
-    final over = v < 0 ? -v : (v > c.count - 1 ? v - (c.count - 1) : 0.0);
-    final pushingOut = (v <= 0 && delta < 0) || (v >= c.count - 1 && delta > 0);
-    if (pushingOut) delta *= 0.45 * (1 - over * 2).clamp(0.1, 1.0);
-    c.position.value = v + delta;
-  }
-
-  void _onEnd(DragEndDetails d) {
-    final v = c.position.value;
-    final velocity = -d.velocity.pixelsPerSecond.dx / _pageWidth; // 每秒几页
-    int target;
-    if (velocity.abs() > 0.5) {
-      target = velocity > 0 ? v.floor() + 1 : v.ceil() - 1;
-    } else {
-      target = v.round();
-    }
-    // 一次最多翻一层
-    target = target.clamp(_dragStart - 1, _dragStart + 1).clamp(0, c.count - 1);
-    c.animateTo(target, velocity: velocity);
-  }
-
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(builder: (context, constraints) {
-      final w = constraints.maxWidth;
-      _pageWidth = w + widget.gap;
-      return GestureDetector(
-        onHorizontalDragStart: _onStart,
-        onHorizontalDragUpdate: _onUpdate,
-        onHorizontalDragEnd: _onEnd,
-        onHorizontalDragCancel: () => c.animateTo(c.position.value.round()),
-        dragStartBehavior: DragStartBehavior.down,
-        child: ClipRect(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final w = constraints.maxWidth;
+        c.pageWidth = w + widget.gap;
+        return ClipRect(
           clipper: _BleedClipper(widget.bleed),
           child: ListenableBuilder(
             listenable: c,
-            builder: (context, _) => Stack(
-              clipBehavior: Clip.none,
-              children: [
-                for (var k = 0; k < c.count; k++) _page(context, k, w),
-              ],
-            ),
+            builder: (context, _) =>
+                Stack(clipBehavior: Clip.none, children: [for (var k = 0; k < c.count; k++) _page(context, k, w)]),
           ),
-        ),
-      );
-    });
+        );
+      },
+    );
   }
 
   Widget _page(BuildContext context, int k, double w) {
@@ -143,6 +139,25 @@ class _FloorPagerState extends State<FloorPager> {
     if (k == c.index) return moving;
     return Positioned(top: 0, left: 0, width: w, child: moving);
   }
+}
+
+/// 左右划换楼层的手势区域。包住整个页面（不只是卡片），
+/// 这样在卡片之间的空隙、问候语、楼层标签上划也能换楼层。
+class FloorSwipe extends StatelessWidget {
+  const FloorSwipe({super.key, required this.controller, required this.child});
+  final FloorPagerController controller;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    behavior: HitTestBehavior.translucent,
+    dragStartBehavior: DragStartBehavior.down,
+    onHorizontalDragStart: (_) => controller.dragStart(),
+    onHorizontalDragUpdate: (d) => controller.dragUpdate(d.delta.dx),
+    onHorizontalDragEnd: (d) => controller.dragEnd(d.velocity.pixelsPerSecond.dx),
+    onHorizontalDragCancel: controller.dragCancel,
+    child: child,
+  );
 }
 
 class _BleedClipper extends CustomClipper<Rect> {
@@ -178,7 +193,10 @@ class _SmoothWheelState extends State<SmoothWheel> {
       if (!ctrl.hasClients) return;
       final pos = ctrl.position;
       final base = _target ?? pos.pixels;
-      final target = (base + (event as PointerScrollEvent).scrollDelta.dy * 1.1).clamp(pos.minScrollExtent, pos.maxScrollExtent);
+      final target = (base + (event as PointerScrollEvent).scrollDelta.dy * 1.1).clamp(
+        pos.minScrollExtent,
+        pos.maxScrollExtent,
+      );
       if (target == _target) return;
       _target = target;
       final seq = ++_seq;

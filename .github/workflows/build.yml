@@ -165,9 +165,9 @@ jobs:
   ios:
     name: iOS
     needs: check
-    # GitHub 的 Apple 芯片 macOS 机器经常排不上队，默认用 Intel 的；
-    # 想换回来，在仓库 Settings → Secrets and variables → Actions → Variables 里加 IOS_RUNNER = macos-latest
-    runs-on: ${{ vars.IOS_RUNNER || 'macos-15-intel' }}
+    # 默认用 GitHub 的 Apple 芯片 macOS 机器（Intel 的 macos-15-intel 现在经常分配不到机器）；
+    # 想换，在仓库 Settings → Secrets and variables → Actions → Variables 里加 IOS_RUNNER，填机器类型
+    runs-on: ${{ vars.IOS_RUNNER || 'macos-latest' }}
     env:
       VERSION: ${{ needs.check.outputs.version }}
       BUILD: ${{ github.run_number }}

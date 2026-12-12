@@ -1,0 +1,359 @@
+/**
+ * Worker 测试：用一个假的涂鸦服务器，检查签名、登录、读状态、下发指令。
+ * 运行：npm test（Node 22 以上，直接跑 TypeScript）
+ */
+import assert from 'node:assert/strict';
+import { beforeEach, describe, it } from 'node:test';
+import type { HomeConfig } from '../../shared/types.ts';
+import { createApp, type Env } from '../src/app.ts';
+import { buildUrl, hmacHex, resetTokenCache, sha256Hex } from '../src/tuya.ts';
+
+const CLIENT_ID = 'test-client';
+const SECRET = 'test-secret';
+const PASSWORD = '家里的密码';
+
+const home: HomeConfig = {
+  floors: [
+    { id: 'f1', name: '一楼' },
+    { id: 'f2', name: '二楼' },
+  ],
+  devices: [
+    { id: 'hall', type: 'switch', name: '大厅开关', floor: 'f1', room: '大厅', tuyaDeviceId: 'sw1', gangs: [{ code: 'switch_1', name: '灯带 1' }, { code: 'switch_2', name: '灯带 2' }] },
+    { id: 'room', type: 'switch', name: '房间开关', floor: 'f2', room: '房间', tuyaDeviceId: 'sw2', gangs: [{ code: 'switch_1', name: '房间灯' }] },
+    { id: 'empty', type: 'switch', name: '还没装', floor: 'f2', room: '书房', tuyaDeviceId: '', gangs: [{ code: 'switch_1', name: '书房灯' }] },
+    { id: 'ac1', type: 'ac', name: '空调', floor: 'f2', room: '房间', infraredId: 'ir1', remoteId: 'acRemote' },
+    { id: 'tv', type: 'tv', name: '电视', floor: 'f1', room: '客厅', infraredId: 'ir2', remoteId: 'tvRemote' },
+    { id: 'pc', type: 'pc', name: '电脑', floor: 'f2', room: '书房', tuyaDeviceId: 'plug', switchCode: 'switch_1', offSeconds: 10 },
+  ],
+};
+
+interface Call {
+  method: string;
+  url: string;
+  body: unknown;
+}
+
+/** 假的涂鸦服务器：检查签名，记录请求，按路径返回数据 */
+function fakeTuya(clock: { t: number }, opts: { batch?: boolean; countdown?: boolean } = {}) {
+  const calls: Call[] = [];
+  const dps: Record<string, Record<string, unknown>> = {
+    sw1: { switch_1: true, switch_2: false },
+    sw2: { switch_1: false },
+    plug: { switch_1: true, cur_power: 853 },
+  };
+  let tokens = 0;
+
+  const fetchFn = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const full = new URL(String(input));
+    const url = full.pathname + full.search;
+    const h = new Headers(init?.headers as HeadersInit);
+    const method = init?.method ?? 'GET';
+    const body = typeof init?.body === 'string' ? init.body : '';
+    const ok = (result: unknown) => new Response(JSON.stringify({ success: true, result, t: clock.t }));
+    const fail = (code: number, msg: string) => new Response(JSON.stringify({ success: false, code, msg }));
+
+    // 检查签名
+    assert.equal(h.get('client_id'), CLIENT_ID);
+    assert.equal(h.get('sign_method'), 'HMAC-SHA256');
+    const token = h.get('access_token') ?? '';
+    const stringToSign = [method, await sha256Hex(body), '', url].join('\n');
+    const expected = (await hmacHex(SECRET, CLIENT_ID + token + h.get('t') + stringToSign)).toUpperCase();
+    assert.equal(h.get('sign'), expected, `签名不对：${method} ${url}`);
+
+    calls.push({ method, url, body: body ? JSON.parse(body) : undefined });
+    const path = full.pathname;
+    const q = full.searchParams;
+
+    if (path === '/v1.0/token') {
+      tokens++;
+      return ok({ access_token: `tok${tokens}`, expire_time: 7200, refresh_token: 'r', uid: 'u1' });
+    }
+    if (path === '/v1.0/iot-03/devices' && opts.batch !== false) {
+      const ids = q.get('device_ids')!.split(',');
+      return ok({ devices: ids.map((id) => ({ id, online: id !== 'ir2' })) });
+    }
+    if (path === '/v1.0/iot-03/devices/status' && opts.batch !== false) {
+      const ids = q.get('device_ids')!.split(',');
+      return ok(ids.map((id) => ({ id, status: Object.entries(dps[id] ?? {}).map(([code, value]) => ({ code, value })) })));
+    }
+    if (path.startsWith('/v1.0/iot-03/devices')) return fail(1106, 'permission deny');
+    let m = path.match(/^\/v1\.0\/devices\/(\w+)$/);
+    if (m) return ok({ online: true, status: Object.entries(dps[m[1]] ?? {}).map(([code, value]) => ({ code, value })) });
+    m = path.match(/^\/v1\.0\/devices\/(\w+)\/commands$/);
+    if (m) {
+      const cmds = (JSON.parse(body) as { commands: { code: string; value: unknown }[] }).commands;
+      if (opts.countdown === false && cmds.some((c) => c.code.startsWith('countdown'))) return fail(2008, 'command or value not support');
+      for (const c of cmds) (dps[m[1]] ??= {})[c.code] = c.value;
+      return ok(true);
+    }
+    if (/^\/v2\.0\/infrareds\/ir1\/air-conditioners\/acRemote\/scenes\/command$/.test(path)) return ok(true);
+    if (path === '/v2.0/infrareds/ir2/remotes/tvRemote/keys') {
+      return ok({
+        category_id: 2,
+        remote_index: 7,
+        key_list: [
+          { key: 'Power', key_id: 1, key_name: '电源' },
+          { key: 'Volume+', key_id: 50, key_name: '音量+' },
+          { key: 'Volume-', key_id: 51, key_name: '音量-' },
+          { key: 'Mute', key_id: 106, key_name: '静音' },
+          { key: 'Channel+', key_id: 43, key_name: '频道+' },
+          { key: 'Channel-', key_id: 44, key_name: '频道-' },
+        ],
+      });
+    }
+    if (path === '/v2.0/infrareds/ir2/remotes/tvRemote/raw/command') return ok(true);
+    return fail(1108, `fake: no route ${method} ${url}`);
+  };
+  return { fetchFn, calls, dps, tokenCount: () => tokens };
+}
+
+function makeKv() {
+  const m = new Map<string, string>();
+  return {
+    async get(k: string, type?: string) {
+      const v = m.get(k);
+      return v === undefined ? null : type === 'json' ? JSON.parse(v) : v;
+    },
+    async put(k: string, v: string) {
+      m.set(k, v);
+    },
+  } as unknown as KVNamespace;
+}
+
+function setup(opts: Parameters<typeof fakeTuya>[1] = {}) {
+  const clock = { t: 1_800_000_000_000 };
+  const tuya = fakeTuya(clock, opts);
+  const slept: number[] = [];
+  const app = createApp(home, {
+    fetch: tuya.fetchFn as typeof fetch,
+    now: () => clock.t,
+    sleep: async (ms) => {
+      slept.push(ms);
+    },
+  });
+  const env: Env = {
+    TUYA_BASE_URL: 'https://openapi.tuyacn.com',
+    ALLOWED_ORIGINS: '',
+    TUYA_CLIENT_ID: CLIENT_ID,
+    TUYA_CLIENT_SECRET: SECRET,
+    APP_PASSWORD: PASSWORD,
+    STATE: makeKv(),
+  };
+  const call = async (method: string, path: string, body?: unknown, token?: string) => {
+    const res = await app.fetch(
+      new Request(`https://api.example${path}`, {
+        method,
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      }),
+      env,
+    );
+    return { status: res.status, data: (await res.json()) as any };
+  };
+  const login = async () => (await call('POST', '/api/login', { password: PASSWORD })).data.token as string;
+  return { clock, tuya, app, env, call, login, slept };
+}
+
+beforeEach(() => resetTokenCache());
+
+describe('签名', () => {
+  it('参数按名字排序', () => {
+    assert.equal(buildUrl('/a', { z: 1, b: 'x', m: undefined }), '/a?b=x&z=1');
+    assert.equal(buildUrl('/a'), '/a');
+  });
+});
+
+describe('登录', () => {
+  it('密码对了发 token，错了 401，token 能用', async () => {
+    const { call, login, slept } = setup();
+    const bad = await call('POST', '/api/login', { password: '不对' });
+    assert.equal(bad.status, 401);
+    assert.equal(bad.data.error, '密码不对');
+    assert.equal(slept.length, 1, '密码错了要等一下再回');
+    const token = await login();
+    assert.match(token, /^\d+\.[0-9a-f]{64}$/);
+    assert.equal((await call('GET', '/api/session', undefined, token)).status, 200);
+    assert.equal((await call('GET', '/api/session', undefined, token + 'x')).status, 401);
+    assert.equal((await call('GET', '/api/states')).status, 401);
+  });
+
+  it('改了密码，以前的 token 失效', async () => {
+    const s = setup();
+    const token = await s.login();
+    s.env.APP_PASSWORD = '新密码';
+    assert.equal((await s.call('GET', '/api/session', undefined, token)).status, 401);
+  });
+
+  it('没设置密码时提示', async () => {
+    const s = setup();
+    s.env.APP_PASSWORD = undefined;
+    const r = await s.call('POST', '/api/login', { password: 'x' });
+    assert.equal(r.status, 503);
+    assert.match(r.data.error, /APP_PASSWORD/);
+  });
+
+  it('health 不用登录，也不调用涂鸦', async () => {
+    const s = setup();
+    const r = await s.call('GET', '/api/health');
+    assert.equal(r.status, 200);
+    assert.equal(r.data.tuyaConfigured, true);
+    assert.equal(r.data.devicesWithId, 5);
+    assert.equal(s.tuya.calls.length, 0);
+  });
+});
+
+describe('读状态', () => {
+  it('开关、插座功率、红外在线状态；没填编号的显示离线', async () => {
+    const s = setup();
+    const token = await s.login();
+    const r = await s.call('GET', '/api/states', undefined, token);
+    assert.equal(r.status, 200);
+    const st = r.data.states;
+    assert.deepEqual(st.hall, { type: 'switch', online: true, gangs: { switch_1: true, switch_2: false } });
+    assert.deepEqual(st.empty, { type: 'switch', online: false, gangs: { switch_1: false } });
+    assert.deepEqual(st.pc, { type: 'pc', online: true, plugOn: true, powerW: 85, cycling: false });
+    assert.equal(st.ac1.online, true);
+    assert.equal(st.tv.online, false);
+    assert.equal(st.ac1.last, null);
+  });
+
+  it('几秒内重复读，只问涂鸦一次；token 也只取一次', async () => {
+    const s = setup();
+    const token = await s.login();
+    await s.call('GET', '/api/states', undefined, token);
+    const n = s.tuya.calls.length;
+    await s.call('GET', '/api/states', undefined, token);
+    assert.equal(s.tuya.calls.length, n);
+    s.clock.t += 5000;
+    await s.call('GET', '/api/states', undefined, token);
+    assert.ok(s.tuya.calls.length > n);
+    assert.equal(s.tuya.tokenCount(), 1);
+  });
+
+  it('批量接口没权限时，改成一个一个查', async () => {
+    const s = setup({ batch: false });
+    const token = await s.login();
+    const r = await s.call('GET', '/api/states', undefined, token);
+    assert.equal(r.status, 200);
+    assert.equal(r.data.states.hall.gangs.switch_1, true);
+    assert.ok(s.tuya.calls.some((c) => c.url === '/v1.0/devices/sw1'));
+  });
+});
+
+describe('指令', () => {
+  it('开关一路灯（新接口没权限时用旧接口）', async () => {
+    const s = setup();
+    const token = await s.login();
+    const r = await s.call('POST', '/api/command', { kind: 'switch', deviceId: 'hall', code: 'switch_2', on: true }, token);
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.equal(s.tuya.dps.sw1.switch_2, true);
+    const last = s.tuya.calls.at(-1)!;
+    assert.equal(last.url, '/v1.0/devices/sw1/commands');
+    assert.deepEqual(last.body, { commands: [{ code: 'switch_2', value: true }] });
+  });
+
+  it('同一个面板的几路合成一条指令', async () => {
+    const s = setup();
+    const token = await s.login();
+    await s.call('POST', '/api/command', {
+      kind: 'switches',
+      items: [
+        { deviceId: 'hall', code: 'switch_1', on: false },
+        { deviceId: 'hall', code: 'switch_2', on: false },
+      ],
+    }, token);
+    const sent = s.tuya.calls.filter((c) => c.url === '/v1.0/devices/sw1/commands');
+    assert.equal(sent.length, 1);
+    assert.equal((sent[0].body as any).commands.length, 2);
+  });
+
+  it('关掉一层的灯，不碰别的楼层和没填编号的开关', async () => {
+    const s = setup();
+    const token = await s.login();
+    s.tuya.dps.sw2.switch_1 = true;
+    const r = await s.call('POST', '/api/command', { kind: 'lightsOff', floor: 'f1' }, token);
+    assert.equal(r.status, 200);
+    assert.deepEqual(s.tuya.dps.sw1, { switch_1: false, switch_2: false });
+    assert.equal(s.tuya.dps.sw2.switch_1, true);
+  });
+
+  it('空调：发场景指令，记住最后一次设置', async () => {
+    const s = setup();
+    const token = await s.login();
+    const setting = { power: true, mode: 'heat', temp: 27, fan: 'high' };
+    const r = await s.call('POST', '/api/command', { kind: 'ac', deviceId: 'ac1', setting }, token);
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.deepEqual(s.tuya.calls.at(-1)!.body, { power: 1, mode: 1, temp: 27, wind: 3 });
+    const st = (await s.call('GET', '/api/states', undefined, token)).data.states;
+    assert.deepEqual(st.ac1.last, setting);
+    assert.equal(st.ac1.lastAt, s.clock.t);
+  });
+
+  it('空调设置不对时拒绝', async () => {
+    const s = setup();
+    const token = await s.login();
+    const r = await s.call('POST', '/api/command', { kind: 'ac', deviceId: 'ac1', setting: { power: true, mode: 'cool', temp: 40, fan: 'auto' } }, token);
+    assert.equal(r.status, 400);
+  });
+
+  it('电视：按名字找到按键，发 key_id', async () => {
+    const s = setup();
+    const token = await s.login();
+    for (const [key, id] of [['vol_up', 50], ['ch_down', 44], ['power', 1]] as const) {
+      const r = await s.call('POST', '/api/command', { kind: 'tv', deviceId: 'tv', key }, token);
+      assert.equal(r.status, 200, JSON.stringify(r.data));
+      assert.deepEqual(s.tuya.calls.at(-1)!.body, { category_id: 2, key_id: id, key: (s.tuya.calls.at(-1)!.body as any).key });
+    }
+    // 按键表只取一次
+    assert.equal(s.tuya.calls.filter((c) => c.url.endsWith('/keys')).length, 1);
+  });
+
+  it('电脑开机：用插座倒计时断电再通电，期间显示「重启中」', async () => {
+    const s = setup();
+    const token = await s.login();
+    const r = await s.call('POST', '/api/command', { kind: 'pcPowerOn', deviceId: 'pc' }, token);
+    assert.equal(r.status, 200);
+    assert.deepEqual(s.tuya.calls.at(-1)!.body, {
+      commands: [
+        { code: 'switch_1', value: false },
+        { code: 'countdown_1', value: 10 },
+      ],
+    });
+    const st = (await s.call('GET', '/api/states', undefined, token)).data.states;
+    assert.equal(st.pc.cycling, true);
+    s.clock.t += 14_000;
+    const later = (await s.call('GET', '/api/states', undefined, token)).data.states;
+    assert.equal(later.pc.cycling, false);
+  });
+
+  it('电脑开机：插座不支持倒计时，就先断电、等几秒再通电', async () => {
+    const s = setup({ countdown: false });
+    const token = await s.login();
+    const r = await s.call('POST', '/api/command', { kind: 'pcPowerOn', deviceId: 'pc' }, token);
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.deepEqual(s.slept, [10_000]);
+    assert.equal(s.tuya.dps.plug.switch_1, true);
+  });
+
+  it('没填编号、找不到设备、格式不对', async () => {
+    const s = setup();
+    const token = await s.login();
+    const a = await s.call('POST', '/api/command', { kind: 'switch', deviceId: 'empty', code: 'switch_1', on: true }, token);
+    assert.equal(a.status, 409);
+    assert.match(a.data.error, /还没填/);
+    assert.equal((await s.call('POST', '/api/command', { kind: 'switch', deviceId: 'nope', code: 'switch_1', on: true }, token)).status, 400);
+    assert.equal((await s.call('POST', '/api/command', { kind: 'switch', deviceId: 'hall', code: 'switch_9', on: true }, token)).status, 400);
+    assert.equal((await s.call('POST', '/api/command', { foo: 1 }, token)).status, 400);
+  });
+
+  it('没设置涂鸦密钥时提示', async () => {
+    const s = setup();
+    const token = await s.login();
+    s.env.TUYA_CLIENT_SECRET = undefined;
+    // 换了密钥 token 也会失效，所以重新登录
+    const t2 = (await s.call('POST', '/api/login', { password: PASSWORD })).data.token;
+    const r = await s.call('GET', '/api/states', undefined, t2);
+    assert.equal(r.status, 503);
+    assert.ok(token);
+  });
+});

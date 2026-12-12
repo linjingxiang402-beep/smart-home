@@ -1,17 +1,21 @@
 name = "smart-home-api"
 main = "src/index.ts"
 compatibility_date = "2025-06-01"
+# 在 Cloudflare 网页上加的变量，部署时不要被覆盖
+keep_vars = true
 
 [vars]
 # 涂鸦 OpenAPI 地址（中国数据中心）。做成可配置，换区域时只改这里
 TUYA_BASE_URL = "https://openapi.tuyacn.com"
-# 允许访问 API 的前端地址，多个用逗号分隔：
-#   本地开发、Cloudflare Pages 网址（部署后加上）、
-#   安卓 App（https://localhost）、iOS App（capacitor://localhost）、Windows 应用（http://tauri.localhost）
+# 允许从浏览器访问 API 的网页地址，多个用逗号分隔（只对网页版有用；
+# 手机和电脑上的 Flutter App 不是浏览器，不受这个限制）
 ALLOWED_ORIGINS = "http://localhost:5173,http://localhost:4173,https://localhost,capacitor://localhost,http://tauri.localhost,tauri://localhost"
 
-# 密钥不要写在这里！用下面的命令保存到 Cloudflare：
-#   npx wrangler secret put TUYA_CLIENT_ID
-#   npx wrangler secret put TUYA_CLIENT_SECRET
-#   npx wrangler secret put APP_PASSWORD
+# 密钥不要写在这里！在 Cloudflare 网页上填（Worker → 设置 → 变量和机密，类型选「密钥」）：
+#   TUYA_CLIENT_ID      涂鸦云项目的 Access ID
+#   TUYA_CLIENT_SECRET  涂鸦云项目的 Access Secret
+#   APP_PASSWORD        家里人登录 App 用的密码
+# 或者用命令：npx wrangler secret put TUYA_CLIENT_SECRET
 # 本地开发时写在 .dev.vars（已在 .gitignore 里，不会提交）
+#
+# STATE（KV 存储，记住空调最后的设置等）由部署流程自动创建并加在下面

@@ -27,6 +27,9 @@ concurrency:
 
 env:
   FLUTTER_VERSION: '3.50.3'
+  # 服务器（Cloudflare Worker）地址，写进 App 里当默认值；在仓库 Settings → Variables 里设置。
+  # 不设置时 App 是模拟模式（登录页也可以手动填地址）
+  SERVER_URL: ${{ vars.SERVER_URL }}
 
 jobs:
   check:
@@ -93,7 +96,7 @@ jobs:
             SUFFIX="-debugkey"
           fi
           flutter build apk --release --build-name="$VERSION" --build-number="$BUILD" \
-            --dart-define=APP_VERSION="v${VERSION}-build${BUILD}"
+            --dart-define=APP_VERSION="v${VERSION}-build${BUILD}" --dart-define=SERVER_URL="$SERVER_URL"
           mkdir -p "$RUNNER_TEMP/out"
           cp build/app/outputs/flutter-apk/app-release.apk "$RUNNER_TEMP/out/wojia-android-v${VERSION}-build${BUILD}${SUFFIX}.apk"
           rm -f "$RUNNER_TEMP/release.jks"
@@ -137,7 +140,7 @@ jobs:
           bash tool/sync_devices.sh
           flutter pub get
           flutter build windows --release --build-name="$VERSION" --build-number="$BUILD" \
-            --dart-define=APP_VERSION="v${VERSION}-build${BUILD}"
+            --dart-define=APP_VERSION="v${VERSION}-build${BUILD}" --dart-define=SERVER_URL="$SERVER_URL"
           ls build/windows/x64/runner/Release
       - name: 生成安装包
         shell: bash
@@ -197,7 +200,7 @@ jobs:
         working-directory: app
         run: |
           flutter build ios --release --no-codesign --build-name="$VERSION" --build-number="$BUILD" \
-            --dart-define=APP_VERSION="v${VERSION}-build${BUILD}"
+            --dart-define=APP_VERSION="v${VERSION}-build${BUILD}" --dart-define=SERVER_URL="$SERVER_URL"
           APP=build/ios/iphoneos/Runner.app
           if [ ! -d "$APP" ]; then echo "::error::没有找到编译出的 Runner.app"; exit 1; fi
           mkdir -p "$RUNNER_TEMP/ipa/Payload" "$RUNNER_TEMP/out"
@@ -268,7 +271,7 @@ jobs:
           PLIST
 
           flutter build ipa --release --build-name="$VERSION" --build-number="$BUILD" \
-            --dart-define=APP_VERSION="v${VERSION}-build${BUILD}" \
+            --dart-define=APP_VERSION="v${VERSION}-build${BUILD}" --dart-define=SERVER_URL="$SERVER_URL" \
             --export-options-plist="$RUNNER_TEMP/ExportOptions.plist"
 
           mkdir -p "$RUNNER_TEMP/out"

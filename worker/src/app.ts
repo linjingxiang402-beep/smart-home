@@ -6,6 +6,7 @@
  *   GET  /api/session         检查 token 是否有效
  *   GET  /api/states          所有设备的状态
  *   POST /api/command         下发指令（开关、关灯、空调、电视、电脑开机）
+ *   GET  /setup               安装时用的网页：输入密码，列出所有设备编号
  *   GET  /api/setup/devices   安装时用：列出涂鸦账号下的所有设备和红外遥控，方便填 devices.json
  *
  * 涂鸦密钥只在这里（Cloudflare 的 Secrets），绝不下发给 App。
@@ -472,7 +473,11 @@ export function createApp(home: HomeConfig, deps: Deps = {}) {
           try {
             item.status = await client.request('GET', `/v1.0/iot-03/devices/${d.id}/status`);
           } catch {
-            // 忽略
+            try {
+              item.status = (await client.request<{ status?: unknown }>('GET', `/v1.0/devices/${d.id}`)).status;
+            } catch {
+              // 忽略
+            }
           }
         }
         return item;
@@ -490,6 +495,10 @@ export function createApp(home: HomeConfig, deps: Deps = {}) {
       const { pathname } = new URL(req.url);
       try {
         switch (`${req.method} ${pathname}`) {
+          case 'GET /setup':
+            return new Response(SETUP_PAGE, {
+              headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY' },
+            });
           case 'GET /api/health':
             return json(
               {
@@ -537,3 +546,45 @@ export function createApp(home: HomeConfig, deps: Deps = {}) {
     },
   };
 }
+
+/** 安装时用的网页：在浏览器里输入登录密码，列出涂鸦账号下的设备和红外遥控编号 */
+const SETUP_PAGE = `<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>设备编号</title>
+<style>
+body{font:16px/1.6 system-ui,sans-serif;background:#14161c;color:#eee;margin:0;padding:20px;max-width:900px}
+input,button{font:inherit;padding:10px 14px;border-radius:10px;border:1px solid #444;background:#222;color:#eee}
+button{background:#6cb6ff;color:#012;border:0;font-weight:600;cursor:pointer}
+table{border-collapse:collapse;width:100%;margin:16px 0}td,th{border-bottom:1px solid #333;padding:6px 8px;text-align:left;vertical-align:top;font-size:14px}
+code{background:#000;padding:1px 5px;border-radius:5px;user-select:all}pre{background:#000;padding:12px;border-radius:10px;overflow:auto;font-size:12px;max-height:50vh}
+.muted{color:#999;font-size:14px}.err{color:#ff7b72}
+</style></head><body>
+<h2>涂鸦设备编号</h2>
+<p class="muted">输入 App 的登录密码，列出涂鸦账号下的所有设备。把编号填进 shared/devices.json（或把下面「完整数据」复制给帮你配置的人，里面没有任何密钥）。</p>
+<form id="f"><input id="pw" type="password" placeholder="登录密码" autofocus> <button>查看</button></form>
+<p id="msg" class="muted"></p><div id="out"></div>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+$('f').onsubmit = async (e) => {
+  e.preventDefault(); $('msg').className = 'muted'; $('msg').textContent = '读取中…'; $('out').innerHTML = '';
+  try {
+    const l = await fetch('/api/login', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({password: $('pw').value})});
+    const lj = await l.json(); if (!l.ok) throw new Error(lj.error || l.status);
+    const r = await fetch('/api/setup/devices', {headers:{Authorization:'Bearer ' + lj.token}});
+    const d = await r.json(); if (!r.ok) throw new Error(d.error || r.status);
+    $('msg').textContent = '找到 ' + d.devices.length + ' 个设备';
+    let h = '<table><tr><th>名字</th><th>类型</th><th>设备编号</th><th>在线</th><th>红外遥控 / 状态</th></tr>';
+    for (const x of d.devices) {
+      let extra = '';
+      if (Array.isArray(x.remotes)) extra = x.remotes.map((m) => esc(m.remote_name || m.name) + '：<code>' + esc(m.remote_id || m.id) + '</code>').join('<br>');
+      else if (x.remotes) extra = esc(x.remotes);
+      else if (Array.isArray(x.status)) extra = x.status.map((s) => esc(s.code) + '=' + esc(JSON.stringify(s.value))).join('<br>');
+      h += '<tr><td>' + esc(x.name) + '</td><td>' + esc(x.category) + '</td><td><code>' + esc(x.id) + '</code></td><td>' + (x.online ? '✅' : '❌') + '</td><td>' + extra + '</td></tr>';
+    }
+    h += '</table><p>完整数据 <button id="cp" type="button">复制</button></p><pre id="raw">' + esc(JSON.stringify(d, null, 2)) + '</pre>';
+    $('out').innerHTML = h;
+    $('cp').onclick = () => navigator.clipboard.writeText($('raw').textContent).then(() => ($('cp').textContent = '已复制'));
+  } catch (err) { $('msg').className = 'err'; $('msg').textContent = '出错了：' + err.message; }
+};
+</script></body></html>`;

@@ -5,7 +5,10 @@
 
 ## 当前进度
 
-**第一阶段（已完成）**：界面 + 模拟数据，还没有连接真实设备。
+**第一阶段（已完成）**：界面 + 模拟数据。
+
+**第二阶段（代码已完成，等账号配置）**：服务器（`worker/`）通过涂鸦云控制真实设备，App 填上服务器地址就能用。
+配置步骤见 [docs/连接真实设备.md](docs/连接真实设备.md)。
 
 **多端安装包（已完成）**：安卓 APK、iOS、Windows 安装包，GitHub Actions 自动构建。
 从 v0.2.0 起三端改用 **Flutter**（`app/` 目录）重写，界面和功能跟之前一样，动画更流畅；`web/` 里的网页版暂时保留。
@@ -53,9 +56,11 @@ web/                网页版（旧）：React + Vite + TypeScript（PWA）
   src/adapters/     适配器：types.ts 定义接口，mock.ts 是模拟数据
   src/components/   界面组件
   src/hooks/        轮询、中控屏（常亮 / 全屏 / 闲置）、本机设置
-worker/             后端：Cloudflare Worker（第一阶段只有骨架）
+worker/             服务器：Cloudflare Worker，调用涂鸦云（密钥只在这里）
+  src/tuya.ts       涂鸦 OpenAPI 签名和请求
+  src/app.ts        登录、读状态、下发指令、安装助手（/setup）
 app/                三端 App：Flutter（安卓 / iOS / Windows）
-  lib/adapters/     适配器：adapter.dart 定义接口，mock_adapter.dart 是模拟数据
+  lib/adapters/     适配器：adapter.dart 定义接口，mock_adapter.dart 是模拟数据，remote_adapter.dart 连服务器
   lib/ui/           界面（home_screen.dart 主界面，widgets/ 各种组件）
   tool/             编译用的小脚本
 assets/icon.svg     App 图标源文件
@@ -82,12 +87,13 @@ npm run dev
 - 模拟数据保存在浏览器里，设置里可以「重置模拟数据」
 - 屏幕常亮需要 HTTPS 网址；本地用 http 打开时不会生效，部署到 Cloudflare Pages 后就可以
 
-Worker 骨架（可选）：
+服务器（Worker）：
 
 ```bash
 cd worker
 npm install
-npm run dev     # 打开 http://localhost:8787/api/health
+npm test        # 用假的涂鸦服务器测试签名、登录、指令
+npm run dev     # 本地运行，密钥写在 worker/.dev.vars（不会提交）
 ```
 
 ## 部署到 Cloudflare Pages（前端）
@@ -106,7 +112,7 @@ npm run dev     # 打开 http://localhost:8787/api/health
 
 - `id`：App 内部用的，起好以后不要改
 - `gangs`：开关面板的每一路，`code` 是涂鸦的路号（`switch_1`、`switch_2`…），`name` 是界面上显示的名字
-- `tuyaDeviceId` / `infraredId` / `remoteId`：设备装好后从涂鸦开发者平台查到再填
+- `tuyaDeviceId` / `infraredId` / `remoteId`：设备装好后打开 `服务器地址/setup` 查到再填
 - `note`：备注，例如「待确认」
 
 现在的清单是按 SPEC.md 先排的：16 个开关面板、4 台空调（所在房间待确认）、1 台电视、1 台电脑（位置待确认）。

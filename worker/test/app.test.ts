@@ -68,6 +68,15 @@ function fakeTuya(clock: { t: number }, opts: { batch?: boolean; countdown?: boo
       tokens++;
       return ok({ access_token: `tok${tokens}`, expire_time: 7200, refresh_token: 'r', uid: 'u1' });
     }
+    if (path === '/v1.0/iot-01/associated-users/devices') {
+      return ok({
+        devices: [
+          { id: 'sw1', name: '大厅开关', category: 'kg', online: true, local_key: 'should-not-leak' },
+          { id: 'ir1', name: '万能遥控', category: 'wnykq', online: true },
+        ],
+      });
+    }
+    if (path === '/v2.0/infrareds/ir1/remotes') return ok([{ remote_id: 'acRemote', remote_name: '空调', category_id: 5 }]);
     if (path === '/v1.0/iot-03/devices' && opts.batch !== false) {
       const ids = q.get('device_ids')!.split(',');
       return ok({ devices: ids.map((id) => ({ id, online: id !== 'ir2' })) });
@@ -355,5 +364,28 @@ describe('指令', () => {
     const r = await s.call('GET', '/api/states', undefined, t2);
     assert.equal(r.status, 503);
     assert.ok(token);
+  });
+});
+
+describe('安装助手', () => {
+  it('网页不用登录就能打开', async () => {
+    const s = setup();
+    const res = await s.app.fetch(new Request('https://api.example/setup'), s.env);
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('Content-Type')!, /text\/html/);
+    assert.match(await res.text(), /涂鸦设备编号/);
+  });
+
+  it('列出设备编号、红外遥控和开关状态，不带 local_key', async () => {
+    const s = setup();
+    assert.equal((await s.call('GET', '/api/setup/devices')).status, 401);
+    const token = await s.login();
+    const r = await s.call('GET', '/api/setup/devices', undefined, token);
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    const [sw, ir] = r.data.devices;
+    assert.equal(sw.id, 'sw1');
+    assert.deepEqual(sw.status, [{ code: 'switch_1', value: true }, { code: 'switch_2', value: false }]);
+    assert.deepEqual(ir.remotes, [{ remote_id: 'acRemote', remote_name: '空调', category_id: 5 }]);
+    assert.ok(!JSON.stringify(r.data).includes('should-not-leak'));
   });
 });

@@ -31,25 +31,25 @@ class ToastLayer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Positioned(
-        left: 16,
-        right: 16,
-        bottom: 24 + MediaQuery.of(context).padding.bottom,
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 448),
-            child: ListenableBuilder(
-              listenable: controller,
-              builder: (context, _) => Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  for (final t in controller._items)
-                    _ToastView(key: ValueKey(t.id), toast: t, onDone: () => controller._remove(t.id)),
-                ],
-              ),
-            ),
+    left: 16,
+    right: 16,
+    bottom: 24 + MediaQuery.of(context).padding.bottom,
+    child: Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 448),
+        child: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final t in controller._items)
+                _ToastView(key: ValueKey(t.id), toast: t, onDone: () => controller._remove(t.id)),
+            ],
           ),
         ),
-      );
+      ),
+    ),
+  );
 }
 
 class _ToastView extends StatefulWidget {

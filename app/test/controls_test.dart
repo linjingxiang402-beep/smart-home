@@ -15,9 +15,13 @@ void main() {
       onError?.call(d);
     };
     addTearDown(() => FlutterError.onError = onError);
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(body: Center(child: SizedBox(width: 360, child: child))),
-    ));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(child: SizedBox(width: 360, child: child)),
+        ),
+      ),
+    );
   }
 
   Future<void> drag(WidgetTester tester, Finder f, double dx, {Offset? from}) async {
@@ -135,11 +139,7 @@ void main() {
     var count = 0;
     await pump(
       tester,
-      SlideToConfirm(
-        label: '向右滑动开机',
-        icon: Icons.power_settings_new_rounded,
-        onConfirmed: () async => count++,
-      ),
+      SlideToConfirm(label: '向右滑动开机', icon: Icons.power_settings_new_rounded, onConfirmed: () async => count++),
     );
     final slider = find.byType(SlideToConfirm);
     final knob = tester.getRect(slider).centerLeft + const Offset(30, 0);

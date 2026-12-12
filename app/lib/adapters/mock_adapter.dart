@@ -236,16 +236,16 @@ class _MockDb {
   }
 
   Map<String, dynamic> toJson() => {
-        'switches': switches,
-        'ac': {
-          for (final e in ac.entries) e.key: {'last': e.value.last?.toJson(), 'lastAt': e.value.lastAt},
-        },
-        'tv': {
-          for (final e in tv.entries) e.key: {'lastKey': e.value.lastKey?.code, 'lastAt': e.value.lastAt},
-        },
-        'pc': {
-          for (final e in pc.entries)
-            e.key: {'plugOn': e.value.plugOn, 'cycleUntil': e.value.cycleUntil, 'runningSince': e.value.runningSince},
-        },
-      };
+    'switches': switches,
+    'ac': {
+      for (final e in ac.entries) e.key: {'last': e.value.last?.toJson(), 'lastAt': e.value.lastAt},
+    },
+    'tv': {
+      for (final e in tv.entries) e.key: {'lastKey': e.value.lastKey?.code, 'lastAt': e.value.lastAt},
+    },
+    'pc': {
+      for (final e in pc.entries)
+        e.key: {'plugOn': e.value.plugOn, 'cycleUntil': e.value.cycleUntil, 'runningSince': e.value.runningSince},
+    },
+  };
 }

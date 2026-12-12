@@ -9,7 +9,12 @@ import 'models.dart';
 
 /// 设备状态：每隔几秒向适配器读一次；下发指令时先更新界面（乐观更新），再以读到的为准。
 class HomeController extends ChangeNotifier {
-  HomeController(this.adapter, {required this.onError, required this.onAuthLost, this.interval = const Duration(seconds: 5)}) {
+  HomeController(
+    this.adapter, {
+    required this.onError,
+    required this.onAuthLost,
+    this.interval = const Duration(seconds: 5),
+  }) {
     _lifecycle = AppLifecycleListener(onResume: refresh);
     refresh();
     _timer = Timer.periodic(interval, (_) {

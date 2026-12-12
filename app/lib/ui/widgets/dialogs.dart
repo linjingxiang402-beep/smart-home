@@ -76,7 +76,8 @@ class AppDialog extends StatelessWidget {
                       alignment: WrapAlignment.end,
                       spacing: 12,
                       runSpacing: 8,
-                      children: actions ??
+                      children:
+                          actions ??
                           [AppButton(label: '知道了', large: true, onPressed: () => Navigator.of(context).pop())],
                     ),
                   ],
@@ -99,16 +100,16 @@ class P extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: Text(
-          text,
-          style: warn
-              ? const TextStyle(color: C.danger, fontWeight: FontWeight.w600, height: 1.55)
-              : muted
-                  ? const TextStyle(color: C.muted, height: 1.55)
-                  : null,
-        ),
-      );
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Text(
+      text,
+      style: warn
+          ? const TextStyle(color: C.danger, fontWeight: FontWeight.w600, height: 1.55)
+          : muted
+          ? const TextStyle(color: C.muted, height: 1.55)
+          : null,
+    ),
+  );
 }
 
 /// 确认对话框：确认按钮可以延迟几秒才能点，防止误触。确认返回 true
@@ -154,16 +155,16 @@ class _ConfirmDialogState extends State<ConfirmDialog> {
 
   @override
   Widget build(BuildContext context) => AppDialog(
-        title: widget.title,
-        actions: [
-          AppButton(label: '取消', large: true, onPressed: () => Navigator.of(context).pop(false)),
-          AppButton(
-            label: _left > 0 ? '${widget.confirmText}（$_left）' : widget.confirmText,
-            large: true,
-            kind: widget.danger ? BtnKind.danger : BtnKind.primary,
-            onPressed: _left > 0 ? null : () => Navigator.of(context).pop(true),
-          ),
-        ],
-        children: widget.children,
-      );
+    title: widget.title,
+    actions: [
+      AppButton(label: '取消', large: true, onPressed: () => Navigator.of(context).pop(false)),
+      AppButton(
+        label: _left > 0 ? '${widget.confirmText}（$_left）' : widget.confirmText,
+        large: true,
+        kind: widget.danger ? BtnKind.danger : BtnKind.primary,
+        onPressed: _left > 0 ? null : () => Navigator.of(context).pop(true),
+      ),
+    ],
+    children: widget.children,
+  );
 }

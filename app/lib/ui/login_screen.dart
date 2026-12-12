@@ -6,9 +6,11 @@ import 'theme.dart';
 import 'widgets/basics.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key, required this.isMock, required this.onLogin});
-  final bool isMock;
-  final Future<void> Function(String password, bool remember) onLogin;
+  const LoginScreen({super.key, required this.serverUrl, required this.onLogin});
+
+  /// 当前的服务器地址，空的就是模拟模式
+  final String serverUrl;
+  final Future<void> Function(String password, bool remember, String serverUrl) onLogin;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -16,6 +18,8 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   final _password = TextEditingController();
+  late final _server = TextEditingController(text: widget.serverUrl);
+  late bool _showServer = widget.serverUrl.isEmpty;
   bool _remember = true;
   bool _busy = false;
   String? _error;
@@ -23,6 +27,7 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   void dispose() {
     _password.dispose();
+    _server.dispose();
     super.dispose();
   }
 
@@ -33,7 +38,7 @@ class _LoginScreenState extends State<LoginScreen> {
       _error = null;
     });
     try {
-      await widget.onLogin(_password.text, _remember);
+      await widget.onLogin(_password.text, _remember, _server.text);
     } catch (e) {
       if (mounted) setState(() => _error = e is AppError ? e.message : (e is AuthError ? e.message : '登录失败'));
     } finally {
@@ -58,7 +63,11 @@ class _LoginScreenState extends State<LoginScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const Text('我的家', textAlign: TextAlign.center, style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700)),
+                      const Text(
+                        '我的家',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700),
+                      ),
                       const SizedBox(height: 24),
                       const Text('密码', style: TextStyle(fontSize: 15, color: C.muted)),
                       const SizedBox(height: 8),
@@ -114,10 +123,8 @@ class _LoginScreenState extends State<LoginScreen> {
                         expand: true,
                         onPressed: _busy ? null : _submit,
                       ),
-                      if (widget.isMock) ...[
-                        const SizedBox(height: 14),
-                        const Text('现在是模拟模式，输入任意密码即可登录。', textAlign: TextAlign.center, style: T.sub),
-                      ],
+                      const SizedBox(height: 16),
+                      _serverSection(),
                     ],
                   ),
                 ),
@@ -126,6 +133,47 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _serverSection() {
+    final host = Uri.tryParse(widget.serverUrl)?.host ?? widget.serverUrl;
+    return AnimatedSize(
+      duration: Motion.move,
+      curve: Motion.ease,
+      alignment: Alignment.topCenter,
+      child: _showServer
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text('服务器地址', style: TextStyle(fontSize: 15, color: C.muted)),
+                const SizedBox(height: 8),
+                TextField(
+                  key: const ValueKey('server'),
+                  controller: _server,
+                  keyboardType: TextInputType.url,
+                  autocorrect: false,
+                  onChanged: (_) => setState(() {}),
+                  onSubmitted: (_) => _submit(),
+                  style: const TextStyle(fontSize: 15),
+                  decoration: inputDecoration('例如 smart-home-api.xxx.workers.dev'),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  _server.text.trim().isEmpty ? '不填就是模拟模式：不连接真实设备，输入任意密码即可登录。' : '连接家里的真实设备，密码是家里设好的登录密码。',
+                  textAlign: TextAlign.center,
+                  style: T.sub,
+                ),
+              ],
+            )
+          : Pressable(
+              scale: 0.98,
+              onTap: () => setState(() => _showServer = true),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Text('服务器：$host　更改', textAlign: TextAlign.center, style: T.sub),
+              ),
+            ),
     );
   }
 }

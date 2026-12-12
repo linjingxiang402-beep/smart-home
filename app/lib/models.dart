@@ -45,9 +45,7 @@ sealed class DeviceConfig {
           room: room,
           note: note,
           tuyaDeviceId: (j['tuyaDeviceId'] ?? '') as String,
-          gangs: [
-            for (final g in (j['gangs'] as List)) Gang((g as Map)['code'] as String, g['name'] as String),
-          ],
+          gangs: [for (final g in (j['gangs'] as List)) Gang((g as Map)['code'] as String, g['name'] as String)],
         );
       case 'ac':
         return AcDevice(id: id, name: name, floor: floor, room: room, note: note);
@@ -119,9 +117,9 @@ class HomeConfig {
   final List<DeviceConfig> devices;
 
   factory HomeConfig.fromJson(Map<String, dynamic> j) => HomeConfig(
-        [for (final f in j['floors'] as List) FloorConfig.fromJson(f as Map<String, dynamic>)],
-        [for (final d in j['devices'] as List) DeviceConfig.fromJson(d as Map<String, dynamic>)],
-      );
+    [for (final f in j['floors'] as List) FloorConfig.fromJson(f as Map<String, dynamic>)],
+    [for (final d in j['devices'] as List) DeviceConfig.fromJson(d as Map<String, dynamic>)],
+  );
 
   void _validate() {
     final ids = <String>{};
@@ -182,11 +180,11 @@ class AcSetting {
   Map<String, dynamic> toJson() => {'power': power, 'mode': mode.name, 'temp': temp, 'fan': fan.name};
 
   factory AcSetting.fromJson(Map<String, dynamic> j) => AcSetting(
-        power: j['power'] as bool,
-        mode: AcMode.values.byName(j['mode'] as String),
-        temp: (j['temp'] as num).toInt(),
-        fan: AcFan.values.byName(j['fan'] as String),
-      );
+    power: j['power'] as bool,
+    mode: AcMode.values.byName(j['mode'] as String),
+    temp: (j['temp'] as num).toInt(),
+    fan: AcFan.values.byName(j['fan'] as String),
+  );
 }
 
 enum TvKey {
@@ -215,6 +213,47 @@ sealed class DeviceState {
   const DeviceState({required this.online});
   final bool online;
   Map<String, dynamic> toJson();
+
+  /// 解析 Worker 返回的状态；认不出的类型返回 null
+  static DeviceState? fromJson(Map<String, dynamic> j) {
+    final online = j['online'] == true;
+    int? intOrNull(Object? v) => v is num ? v.toInt() : null;
+    switch (j['type']) {
+      case 'switch':
+        final g = j['gangs'];
+        return SwitchState(
+          online: online,
+          gangs: {
+            if (g is Map)
+              for (final e in g.entries) e.key as String: e.value == true,
+          },
+        );
+      case 'ac':
+        final last = j['last'];
+        AcSetting? setting;
+        if (last is Map<String, dynamic>) {
+          try {
+            setting = AcSetting.fromJson(last);
+          } catch (_) {}
+        }
+        return AcState(online: online, last: setting, lastAt: intOrNull(j['lastAt']));
+      case 'tv':
+        return TvState(
+          online: online,
+          lastKey: TvKey.fromCode(j['lastKey'] as String?),
+          lastAt: intOrNull(j['lastAt']),
+        );
+      case 'pc':
+        return PcState(
+          online: online,
+          plugOn: j['plugOn'] == true,
+          powerW: intOrNull(j['powerW']),
+          cycling: j['cycling'] == true,
+        );
+      default:
+        return null;
+    }
+  }
 }
 
 class SwitchState extends DeviceState {
@@ -259,8 +298,13 @@ class PcState extends DeviceState {
   final bool cycling;
 
   @override
-  Map<String, dynamic> toJson() =>
-      {'type': 'pc', 'online': online, 'plugOn': plugOn, 'powerW': powerW, 'cycling': cycling};
+  Map<String, dynamic> toJson() => {
+    'type': 'pc',
+    'online': online,
+    'plugOn': plugOn,
+    'powerW': powerW,
+    'cycling': cycling,
+  };
 }
 
 /// device.id -> 状态
@@ -295,7 +339,10 @@ class SwitchesCommand extends Command {
   const SwitchesCommand(this.items);
   final List<SwitchItem> items;
   @override
-  Map<String, dynamic> toJson() => {'kind': 'switches', 'items': [for (final i in items) i.toJson()]};
+  Map<String, dynamic> toJson() => {
+    'kind': 'switches',
+    'items': [for (final i in items) i.toJson()],
+  };
 }
 
 /// 关灯：带 floor 只关这一层，不带就是全屋

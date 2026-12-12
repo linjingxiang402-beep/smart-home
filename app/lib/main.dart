@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'adapters/adapter.dart';
 import 'adapters/mock_adapter.dart';
+import 'adapters/remote_adapter.dart';
 import 'config.dart';
 import 'settings.dart';
 import 'ui/home_screen.dart';
@@ -12,18 +13,28 @@ import 'ui/theme.dart';
 import 'ui/widgets/basics.dart';
 
 const _tokenKey = 'auth-token';
+const _serverKey = 'server-url';
+
+/// 编译时写进 App 的服务器地址（GitHub 仓库变量 SERVER_URL）；空的就是模拟模式
+const defaultServerUrl = String.fromEnvironment('SERVER_URL');
+
+/// 有服务器地址就连真实设备，没有就用模拟数据
+Future<DeviceAdapter> createAdapter(String serverUrl) async =>
+    serverUrl.isEmpty ? await MockAdapter.create() : RemoteAdapter(serverUrl);
 
 /// 中控屏模式整体放大的比例（和网页版 16px → 19px 一样）
 const _kioskScale = 19 / 16;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
-    statusBarColor: Colors.transparent,
-    statusBarIconBrightness: Brightness.light,
-    statusBarBrightness: Brightness.dark,
-    systemNavigationBarColor: C.bg1,
-  ));
+  SystemChrome.setSystemUIOverlayStyle(
+    const SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: Brightness.light,
+      statusBarBrightness: Brightness.dark,
+      systemNavigationBarColor: C.bg1,
+    ),
+  );
 
   try {
     await loadHome();
@@ -32,19 +43,27 @@ Future<void> main() async {
     return;
   }
   final settings = await SettingsStore.load();
-  // 第二阶段：这里换成 TuyaAdapter（通过 Worker 连接涂鸦云）
-  final DeviceAdapter adapter = await MockAdapter.create();
   final prefs = await SharedPreferences.getInstance();
+  final serverUrl = normalizeServerUrl(prefs.getString(_serverKey) ?? defaultServerUrl);
+  final adapter = await createAdapter(serverUrl);
   var token = prefs.getString(_tokenKey);
   if (token != null && !await adapter.checkToken(token)) token = null;
   adapter.setToken(token);
 
-  runApp(App(adapter: adapter, settings: settings, prefs: prefs, initialToken: token));
+  runApp(App(adapter: adapter, serverUrl: serverUrl, settings: settings, prefs: prefs, initialToken: token));
 }
 
 class App extends StatefulWidget {
-  const App({super.key, required this.adapter, required this.settings, required this.prefs, this.initialToken});
+  const App({
+    super.key,
+    required this.adapter,
+    required this.serverUrl,
+    required this.settings,
+    required this.prefs,
+    this.initialToken,
+  });
   final DeviceAdapter adapter;
+  final String serverUrl;
   final SettingsStore settings;
   final SharedPreferences prefs;
   final String? initialToken;
@@ -55,10 +74,22 @@ class App extends StatefulWidget {
 
 class _AppState extends State<App> {
   late String? _token = widget.initialToken;
+  late DeviceAdapter _adapter = widget.adapter;
+  late String _server = widget.serverUrl;
 
-  Future<void> _login(String password, bool remember) async {
-    final t = await widget.adapter.login(password);
-    widget.adapter.setToken(t);
+  Future<void> _login(String password, bool remember, String server) async {
+    server = normalizeServerUrl(server);
+    if (server != _server) {
+      // 换了服务器地址：换数据来源，并记在本机
+      final next = await createAdapter(server);
+      await widget.prefs.setString(_serverKey, server);
+      setState(() {
+        _adapter = next;
+        _server = server;
+      });
+    }
+    final t = await _adapter.login(password);
+    _adapter.setToken(t);
     if (remember) {
       await widget.prefs.setString(_tokenKey, t);
     } else {
@@ -68,7 +99,7 @@ class _AppState extends State<App> {
   }
 
   void _logout() {
-    widget.adapter.setToken(null);
+    _adapter.setToken(null);
     widget.prefs.remove(_tokenKey);
     setState(() => _token = null);
   }
@@ -95,8 +126,13 @@ class _AppState extends State<App> {
             child: ScaleTransition(scale: Tween(begin: 0.98, end: 1.0).animate(a), child: child),
           ),
           child: _token == null
-              ? LoginScreen(key: const ValueKey('login'), isMock: widget.adapter.isMock, onLogin: _login)
-              : HomeScreen(key: const ValueKey('home'), adapter: widget.adapter, settings: widget.settings, onLogout: _logout),
+              ? LoginScreen(key: const ValueKey('login'), serverUrl: _server, onLogin: _login)
+              : HomeScreen(
+                  key: ValueKey('home:$_server'),
+                  adapter: _adapter,
+                  settings: widget.settings,
+                  onLogout: _logout,
+                ),
         ),
       ),
     );
@@ -109,10 +145,15 @@ class _ErrorApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-        debugShowCheckedModeBanner: false,
-        theme: buildTheme(),
-        home: Scaffold(
-          body: Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(message, style: const TextStyle(fontSize: 16)))),
+    debugShowCheckedModeBanner: false,
+    theme: buildTheme(),
+    home: Scaffold(
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Text(message, style: const TextStyle(fontSize: 16)),
         ),
-      );
+      ),
+    ),
+  );
 }

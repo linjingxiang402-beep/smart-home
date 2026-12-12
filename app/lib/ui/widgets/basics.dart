@@ -13,18 +13,17 @@ BoxDecoration glassDecoration({
   Color bottom = C.glass,
   Color border = C.glassLine,
   bool shadow = true,
-}) =>
-    BoxDecoration(
-      gradient: LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [top, bottom],
-        stops: const [0, 0.55],
-      ),
-      borderRadius: BorderRadius.circular(radius),
-      border: Border.all(color: border),
-      boxShadow: shadow ? const [BoxShadow(color: Color(0x29000000), blurRadius: 28, offset: Offset(0, 8))] : null,
-    );
+}) => BoxDecoration(
+  gradient: LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [top, bottom],
+    stops: const [0, 0.55],
+  ),
+  borderRadius: BorderRadius.circular(radius),
+  border: Border.all(color: border),
+  boxShadow: shadow ? const [BoxShadow(color: Color(0x29000000), blurRadius: 28, offset: Offset(0, 8))] : null,
+);
 
 class Glass extends StatelessWidget {
   const Glass({super.key, required this.child, this.padding, this.radius = R.card, this.shadow = true});
@@ -34,8 +33,10 @@ class Glass extends StatelessWidget {
   final bool shadow;
 
   @override
-  Widget build(BuildContext context) =>
-      DecoratedBox(decoration: glassDecoration(radius: radius, shadow: shadow), child: Padding(padding: padding ?? EdgeInsets.zero, child: child));
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: glassDecoration(radius: radius, shadow: shadow),
+    child: Padding(padding: padding ?? EdgeInsets.zero, child: child),
+  );
 }
 
 /// 卡片：外观随状态（开着 / 关着 / 离线）平滑渐变
@@ -153,12 +154,12 @@ class _HoverBuilderState extends State<HoverBuilder> {
 
   @override
   Widget build(BuildContext context) => MouseRegion(
-        onEnter: (e) {
-          if (e.kind == PointerDeviceKind.mouse) setState(() => _hover = true);
-        },
-        onExit: (_) => setState(() => _hover = false),
-        child: widget.builder(context, _hover),
-      );
+    onEnter: (e) {
+      if (e.kind == PointerDeviceKind.mouse) setState(() => _hover = true);
+    },
+    onExit: (_) => setState(() => _hover = false),
+    child: widget.builder(context, _hover),
+  );
 }
 
 /// 颜色平滑渐变（图标和文字一起变）
@@ -170,15 +171,18 @@ class AnimatedFg extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => TweenAnimationBuilder<Color?>(
-        tween: ColorTween(end: color),
-        duration: duration,
-        curve: Motion.std,
-        builder: (context, c, child) => IconTheme.merge(
-          data: IconThemeData(color: c),
-          child: DefaultTextStyle.merge(style: TextStyle(color: c), child: child!),
-        ),
-        child: child,
-      );
+    tween: ColorTween(end: color),
+    duration: duration,
+    curve: Motion.std,
+    builder: (context, c, child) => IconTheme.merge(
+      data: IconThemeData(color: c),
+      child: DefaultTextStyle.merge(
+        style: TextStyle(color: c),
+        child: child!,
+      ),
+    ),
+    child: child,
+  );
 }
 
 enum BtnKind { normal, primary, danger, dangerOutline }
@@ -259,18 +263,18 @@ class Note extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(top: 12),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Padding(
-              padding: EdgeInsets.only(top: 2, right: 6),
-              child: Icon(Icons.info_outline_rounded, size: 14, color: C.faint),
-            ),
-            Expanded(child: Text(text, style: T.note)),
-          ],
+    padding: const EdgeInsets.only(top: 12),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Padding(
+          padding: EdgeInsets.only(top: 2, right: 6),
+          child: Icon(Icons.info_outline_rounded, size: 14, color: C.faint),
         ),
-      );
+        Expanded(child: Text(text, style: T.note)),
+      ],
+    ),
+  );
 }
 
 /// 背景：深色渐变 + 三团柔和的彩色光。只画一次（RepaintBoundary），滚动和动画时不重画。
@@ -285,12 +289,17 @@ class Background extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Widget glow(Alignment at, Color color) => Positioned.fill(
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: RadialGradient(center: at, radius: 1.1, colors: [color, color.withValues(alpha: 0)], stops: const [0, 0.6]),
-            ),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: RadialGradient(
+            center: at,
+            radius: 1.1,
+            colors: [color, color.withValues(alpha: 0)],
+            stops: const [0, 0.6],
           ),
-        );
+        ),
+      ),
+    );
     return RepaintBoundary(
       child: Stack(
         fit: StackFit.expand,
@@ -331,21 +340,23 @@ class UiScale extends StatelessWidget {
   Widget build(BuildContext context) {
     if (scale == 1) return child;
     final mq = MediaQuery.of(context);
-    return LayoutBuilder(builder: (context, c) {
-      final size = Size(c.maxWidth / scale, c.maxHeight / scale);
-      return MediaQuery(
-        data: mq.copyWith(
-          size: size,
-          padding: mq.padding / scale,
-          viewPadding: mq.viewPadding / scale,
-          viewInsets: mq.viewInsets / scale,
-        ),
-        child: FittedBox(
-          fit: BoxFit.fill,
-          alignment: Alignment.topLeft,
-          child: SizedBox.fromSize(size: size, child: child),
-        ),
-      );
-    });
+    return LayoutBuilder(
+      builder: (context, c) {
+        final size = Size(c.maxWidth / scale, c.maxHeight / scale);
+        return MediaQuery(
+          data: mq.copyWith(
+            size: size,
+            padding: mq.padding / scale,
+            viewPadding: mq.viewPadding / scale,
+            viewInsets: mq.viewInsets / scale,
+          ),
+          child: FittedBox(
+            fit: BoxFit.fill,
+            alignment: Alignment.topLeft,
+            child: SizedBox.fromSize(size: size, child: child),
+          ),
+        );
+      },
+    );
   }
 }

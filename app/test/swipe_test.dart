@@ -41,13 +41,23 @@ void main() {
       final token = await tester.runAsync(() => adapter.login('x'));
       adapter.setToken(token);
 
-      await tester.pumpWidget(App(adapter: adapter, settings: settings, prefs: prefs, initialToken: token));
+      await tester.pumpWidget(
+        App(adapter: adapter, serverUrl: '', settings: settings, prefs: prefs, initialToken: token),
+      );
       await tester.pump(const Duration(seconds: 1));
-      await tester.pumpAndSettle(const Duration(milliseconds: 100), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 5));
+      await tester.pumpAndSettle(
+        const Duration(milliseconds: 100),
+        EnginePhase.sendSemanticsUpdate,
+        const Duration(seconds: 5),
+      );
 
       Future<void> swipe(Offset from, double dx) async {
         await tester.flingFrom(from, Offset(dx, 0), 1200, deviceKind: PointerDeviceKind.touch);
-        await tester.pumpAndSettle(const Duration(milliseconds: 100), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 5));
+        await tester.pumpAndSettle(
+          const Duration(milliseconds: 100),
+          EnginePhase.sendSemanticsUpdate,
+          const Duration(seconds: 5),
+        );
       }
 
       void expectFloor(String name, String where) =>
@@ -66,7 +76,11 @@ void main() {
       expect(tester.getTopLeft(label).dx - x0, closeTo(-120, 1), reason: '页面应该跟着手指移动');
       await tester.pump(const Duration(milliseconds: 300));
       await drag.up();
-      await tester.pumpAndSettle(const Duration(milliseconds: 100), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 5));
+      await tester.pumpAndSettle(
+        const Duration(milliseconds: 100),
+        EnginePhase.sendSemanticsUpdate,
+        const Duration(seconds: 5),
+      );
       expectFloor('一楼', '拖一点就松手');
       expect(tester.getTopLeft(label).dx, closeTo(x0, 0.5));
 
@@ -101,11 +115,19 @@ void main() {
       }
       await tester.pump(const Duration(milliseconds: 300));
       await g.up();
-      await tester.pumpAndSettle(const Duration(milliseconds: 100), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 5));
+      await tester.pumpAndSettle(
+        const Duration(milliseconds: 100),
+        EnginePhase.sendSemanticsUpdate,
+        const Duration(seconds: 5),
+      );
       expectFloor('二楼', '拖一点点');
       // 上下滑还是滚动页面，不换楼层
       await tester.flingFrom(card, const Offset(0, -300), 1500, deviceKind: PointerDeviceKind.touch);
-      await tester.pumpAndSettle(const Duration(milliseconds: 100), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 5));
+      await tester.pumpAndSettle(
+        const Duration(milliseconds: 100),
+        EnginePhase.sendSemanticsUpdate,
+        const Duration(seconds: 5),
+      );
       expectFloor('二楼', '上下滑');
 
       await tester.pumpWidget(const SizedBox());

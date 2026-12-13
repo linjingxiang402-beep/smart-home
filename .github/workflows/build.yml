@@ -27,9 +27,9 @@ concurrency:
 
 env:
   FLUTTER_VERSION: '3.50.3'
-  # 服务器（Cloudflare Worker）地址，写进 App 里当默认值；在仓库 Settings → Variables 里设置。
-  # 不设置时 App 是模拟模式（登录页也可以手动填地址）
-  SERVER_URL: ${{ vars.SERVER_URL }}
+  # 服务器（Cloudflare Worker）地址，写进 App 里当默认值（登录页也可以手动改）。
+  # 换地址（比如绑了自己的域名）：在仓库 Settings → Variables 里建 SERVER_URL，会优先用它
+  SERVER_URL: ${{ vars.SERVER_URL || 'https://smart-home-api.linjingxiang402.workers.dev' }}
 
 jobs:
   check:

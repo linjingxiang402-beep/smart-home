@@ -1,6 +1,8 @@
-# 服务器（Cloudflare Worker）：每次 worker/ 或设备清单有改动，自动测试并部署。
+# 服务器（Cloudflare Worker）：每次 worker/ 或设备清单有改动，自动测试。
+# 平时由 Cloudflare 自己从 GitHub 拉代码部署（Workers Builds，不占 GitHub 分钟数）。
+# 这里的部署是备用的：在 Actions 页面手动 Run workflow 时才部署。
 #
-# 需要在 GitHub 仓库 Settings → Secrets and variables → Actions 里建两个 Secret：
+# 手动部署需要在 GitHub 仓库 Settings → Secrets and variables → Actions 里建两个 Secret：
 #   CLOUDFLARE_API_TOKEN   Cloudflare 的 API 令牌（用「编辑 Cloudflare Workers」模板创建）
 #   CLOUDFLARE_ACCOUNT_ID  Cloudflare 账户 ID
 # 没建的时候只跑测试，不部署。
@@ -33,7 +35,6 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       WRANGLER_SEND_METRICS: 'false'
-      KV_TITLE: smart-home-state
     defaults:
       run:
         working-directory: worker
@@ -52,26 +53,12 @@ jobs:
           npm test
 
       - name: 没有 Cloudflare 密钥，跳过部署
-        if: env.CLOUDFLARE_API_TOKEN == '' || env.CLOUDFLARE_ACCOUNT_ID == ''
+        if: github.event_name == 'workflow_dispatch' && (env.CLOUDFLARE_API_TOKEN == '' || env.CLOUDFLARE_ACCOUNT_ID == '')
         run: echo "::warning::还没在 GitHub Secrets 里建 CLOUDFLARE_API_TOKEN 和 CLOUDFLARE_ACCOUNT_ID，这次只测试、不部署。"
 
-      - name: 准备 KV 存储（记住空调最后的设置等）
-        if: env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
-        run: |
-          find_id() { npx wrangler kv namespace list 2>/dev/null | jq -r --arg t "$KV_TITLE" '.[] | select(.title == $t) | .id' | head -n1; }
-          ID="$(find_id)"
-          if [ -z "$ID" ]; then
-            npx wrangler kv namespace create "$KV_TITLE" --no-update-config
-            ID="$(find_id)"
-          fi
-          if [ -z "$ID" ]; then
-            echo "::error::KV 存储创建失败，请检查 API 令牌是否有「Workers KV 存储：编辑」权限"
-            exit 1
-          fi
-          printf '\n[[kv_namespaces]]\nbinding = "STATE"\nid = "%s"\n' "$ID" >> wrangler.toml
-
+      # KV 存储（STATE）第一次部署时 wrangler 自动创建
       - name: 部署
-        if: env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
+        if: github.event_name == 'workflow_dispatch' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
         run: |
           npx wrangler deploy 2>&1 | tee "$RUNNER_TEMP/deploy.log"
           URL="$(grep -oE 'https://[a-zA-Z0-9.-]+\.workers\.dev' "$RUNNER_TEMP/deploy.log" | head -n1 || true)"

@@ -5,10 +5,12 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../adapters/adapter.dart';
 import '../adapters/mock_adapter.dart';
+import '../adapters/remote_adapter.dart';
 import '../config.dart';
 import '../home_controller.dart';
 import '../models.dart';
 import '../platform.dart';
+import '../relay/relay.dart';
 import '../settings.dart';
 import 'settings_dialog.dart';
 import 'theme.dart';
@@ -44,6 +46,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   Timer? _nowTimer;
   Timer? _idleTimer;
 
+  /// 家里中转（只在连真实服务器、设置里打开时运行）
+  TuyaRelay? _relay;
+  String? _relayKey;
+
   Settings get s => widget.settings.value;
 
   @override
@@ -65,6 +71,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     widget.settings.removeListener(_onSettings);
     _nowTimer?.cancel();
     _idleTimer?.cancel();
+    _relay?.dispose();
     _home.dispose();
     _pager.dispose();
     _toasts.dispose();
@@ -73,7 +80,26 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     super.dispose();
   }
 
+  /// 按设置开 / 关家里中转；换了楼层（中转的名字）就重新连
+  void _syncRelay() {
+    final a = widget.adapter;
+    final token = a is RemoteAdapter ? a.token : null;
+    final floorName = home.floors.firstWhere((f) => f.id == s.homeFloor, orElse: () => home.floors.first).name;
+    final name = '$floorName · $platformLabel';
+    final key = TuyaRelay.supported && s.relay && a is RemoteAdapter && token != null
+        ? '${a.baseUrl}|$token|$name'
+        : null;
+    if (key == _relayKey) return;
+    _relayKey = key;
+    _relay?.dispose();
+    _relay = null;
+    if (key != null && a is RemoteAdapter) {
+      _relay = TuyaRelay(serverUrl: a.baseUrl, token: token!, name: name)..start();
+    }
+  }
+
   void _onSettings() {
+    _syncRelay();
     // 屏幕常亮：安卓 App 原生代码一直保持常亮；iOS / Windows 在中控屏模式下保持常亮
     if (!isAndroid) {
       (s.kiosk ? WakelockPlus.enable() : WakelockPlus.disable()).catchError((_) {});
@@ -136,6 +162,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     (context) => SettingsDialog(
       store: widget.settings,
       adapter: widget.adapter,
+      relay: () => _relay,
       onResetMock: () async {
         final a = widget.adapter;
         if (a is MockAdapter) {

@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../adapters/adapter.dart';
 import '../config.dart';
 import '../platform.dart';
+import '../relay/relay.dart';
 import '../settings.dart';
 import 'theme.dart';
 import 'widgets/basics.dart';
@@ -19,11 +22,15 @@ class SettingsDialog extends StatelessWidget {
     required this.adapter,
     required this.onResetMock,
     required this.onLogout,
+    this.relay,
   });
   final SettingsStore store;
   final DeviceAdapter adapter;
   final VoidCallback onResetMock;
   final VoidCallback onLogout;
+
+  /// 家里中转（只在已登录真实服务器、而且是能当中转的平台时有）
+  final TuyaRelay? Function()? relay;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -88,6 +95,31 @@ class SettingsDialog extends StatelessWidget {
                   : '打开中控屏模式后生效。',
             ),
           ),
+          if (!adapter.isMock && TuyaRelay.supported)
+            _Section(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: _Label(
+                          '家里中转',
+                          '涂鸦只接受从国内连过去，服务器在国外，要靠家里的一台设备转一下。'
+                              '家里的中控屏请打开（一直开着 App、插着电、连着 Wi-Fi）；在国外的手机请关掉。',
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Toggle(
+                        value: s.relay,
+                        onChanged: (v) => store.update((x) => x.copyWith(relay: v)),
+                      ),
+                    ],
+                  ),
+                  if (s.relay && relay != null) _RelayStatusLine(relay: relay!),
+                ],
+              ),
+            ),
           _Section(child: _Label('版本', '$platformLabel · $appVersion')),
           _Section(
             child: Column(
@@ -187,3 +219,69 @@ InputDecoration inputDecoration(String hint) => InputDecoration(
     borderSide: const BorderSide(color: C.cool, width: 1.5),
   ),
 );
+
+/// 显示中转的连接状态（设置里的开关一变，HomeScreen 会重建中转，这里每秒取一次最新的）
+class _RelayStatusLine extends StatefulWidget {
+  const _RelayStatusLine({required this.relay});
+  final TuyaRelay? Function() relay;
+
+  @override
+  State<_RelayStatusLine> createState() => _RelayStatusLineState();
+}
+
+class _RelayStatusLineState extends State<_RelayStatusLine> {
+  TuyaRelay? _r;
+  Timer? _tick;
+
+  @override
+  void initState() {
+    super.initState();
+    _bind();
+    _tick = Timer.periodic(const Duration(seconds: 1), (_) => setState(_bind));
+  }
+
+  void _bind() {
+    final r = widget.relay();
+    if (identical(r, _r)) return;
+    _r?.removeListener(_changed);
+    _r = r;
+    _r?.addListener(_changed);
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void didUpdateWidget(covariant _RelayStatusLine old) {
+    super.didUpdateWidget(old);
+    _bind();
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    _r?.removeListener(_changed);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final r = _r;
+    final status = r?.status ?? RelayStatus.connecting;
+    final color = switch (status) {
+      RelayStatus.online => C.ok,
+      RelayStatus.error => C.danger,
+      _ => C.muted,
+    };
+    final lines = [
+      '状态：${status.label}',
+      if (r != null && r.forwarded > 0) '已转发 ${r.forwarded} 次',
+      if (status != RelayStatus.online && r?.lastError != null) '原因：${r!.lastError}',
+    ];
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Text(lines.join('　'), style: TextStyle(color: color, fontSize: 14)),
+    );
+  }
+}

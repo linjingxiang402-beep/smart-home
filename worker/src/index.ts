@@ -6,6 +6,9 @@ import type { HomeConfig } from '../../shared/types.ts';
 import home from '../../shared/devices.json';
 import { createApp, type Env } from './app.ts';
 
+// 家里中转用的 Durable Object（见 relay.ts）
+export { RelayDO } from './relay.ts';
+
 const app = createApp(home as HomeConfig);
 
 export default {

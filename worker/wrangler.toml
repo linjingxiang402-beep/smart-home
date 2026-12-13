@@ -7,6 +7,8 @@ keep_vars = true
 [vars]
 # 涂鸦 OpenAPI 地址（中国数据中心）。做成可配置，换区域时只改这里
 TUYA_BASE_URL = "https://openapi.tuyacn.com"
+# 涂鸦中国数据中心不接受国外 IP，Cloudflare 在国外，所以通过家里的中控屏转发（见 src/relay.ts）
+TUYA_VIA_RELAY = "true"
 # 允许从浏览器访问 API 的网页地址，多个用逗号分隔（只对网页版有用；
 # 手机和电脑上的 Flutter App 不是浏览器，不受这个限制）
 ALLOWED_ORIGINS = "http://localhost:5173,http://localhost:4173,https://localhost,capacitor://localhost,http://tauri.localhost,tauri://localhost"
@@ -22,3 +24,12 @@ ALLOWED_ORIGINS = "http://localhost:5173,http://localhost:4173,https://localhost
 [[kv_namespaces]]
 binding = "STATE"
 
+
+# 家里中转：中控屏通过 WebSocket 连到这个 Durable Object（免费套餐可用 SQLite 版）
+[[durable_objects.bindings]]
+name = "RELAY"
+class_name = "RelayDO"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RelayDO"]

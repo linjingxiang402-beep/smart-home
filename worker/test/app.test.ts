@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
 import type { HomeConfig } from '../../shared/types.ts';
 import { createApp, type Env } from '../src/app.ts';
+import { RelayHub } from '../src/relay.ts';
 import { buildUrl, hmacHex, resetTokenCache, sha256Hex } from '../src/tuya.ts';
 
 const CLIENT_ID = 'test-client';
@@ -387,5 +388,94 @@ describe('安装助手', () => {
     assert.deepEqual(sw.status, [{ code: 'switch_1', value: true }, { code: 'switch_2', value: false }]);
     assert.deepEqual(ir.remotes, [{ remote_id: 'acRemote', remote_name: '空调', category_id: 5 }]);
     assert.ok(!JSON.stringify(r.data).includes('should-not-leak'));
+  });
+});
+
+/** 假的 Durable Object：家里的中控屏收到请求后，真的去问（假的）涂鸦 */
+function fakeRelayNamespace(tuyaFetch: (url: string, init: RequestInit) => Promise<Response>, online = true) {
+  const connects: Request[] = [];
+  let hub!: RelayHub;
+  const homeScreen = {
+    send(data: string) {
+      const m = JSON.parse(data);
+      tuyaFetch(m.url, { method: m.method, headers: m.headers, body: m.body })
+        .then(async (r) => hub.onMessage(JSON.stringify({ t: 'res', id: m.id, status: r.status, body: await r.text() })))
+        .catch((e) => hub.onMessage(JSON.stringify({ t: 'res', id: m.id, error: String(e) })));
+    },
+  };
+  hub = new RelayHub(() => (online ? [homeScreen] : []));
+  const stub = {
+    async fetch(input: string | Request, init?: RequestInit) {
+      const req = typeof input === 'string' ? new Request(input, init) : input;
+      const path = new URL(req.url).pathname;
+      if (path === '/forward') {
+        try {
+          return Response.json(await hub.forward(await req.json()));
+        } catch (e) {
+          return Response.json({ error: String(e) }, { status: (e as Error).name === 'RelayOfflineError' ? 503 : 504 });
+        }
+      }
+      if (path === '/status') return Response.json({ relays: online ? [{ online: true, name: '一楼' }] : [] });
+      if (path === '/connect') {
+        connects.push(req);
+        return Response.json({ connected: true });
+      }
+      return new Response('not found', { status: 404 });
+    },
+  };
+  const ns = { idFromName: (n: string) => n, get: () => stub } as unknown as DurableObjectNamespace;
+  return { ns, connects };
+}
+
+describe('家里中转', () => {
+  function relaySetup(online = true) {
+    const s = setup();
+    const relay = fakeRelayNamespace(s.tuya.fetchFn as any, online);
+    s.env.TUYA_VIA_RELAY = 'true';
+    s.env.RELAY = relay.ns;
+    return { ...s, relay };
+  }
+
+  it('开了中转后，涂鸦请求都经过家里的中控屏（签名照样对）', async () => {
+    const s = relaySetup();
+    const token = await s.login();
+    const r = await s.call('GET', '/api/states', undefined, token);
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.equal(r.data.states.hall.gangs.switch_1, true);
+    const c = await s.call('POST', '/api/command', { kind: 'switch', deviceId: 'hall', code: 'switch_2', on: true }, token);
+    assert.equal(c.status, 200, JSON.stringify(c.data));
+    assert.equal(s.tuya.dps.sw1.switch_2, true);
+  });
+
+  it('中控屏不在线时，提示检查家里的中控屏', async () => {
+    const s = relaySetup(false);
+    const token = await s.login();
+    const r = await s.call('GET', '/api/states', undefined, token);
+    assert.equal(r.status, 503);
+    assert.match(r.data.error, /中转设备不在线/);
+    assert.equal(r.data.relay, 'offline');
+  });
+
+  it('health 显示中转在线数量', async () => {
+    const s = relaySetup();
+    const r = await s.call('GET', '/api/health');
+    assert.deepEqual(r.data.relay, { enabled: true, online: 1 });
+    const plain = setup();
+    assert.deepEqual((await plain.call('GET', '/api/health')).data.relay, { enabled: false });
+  });
+
+  it('中控屏连上来要登录（可以用 ?token=）', async () => {
+    const s = relaySetup();
+    const token = await s.login();
+    const ws = (q: string) =>
+      s.app.fetch(new Request(`https://api.example/api/relay${q}`, { headers: { Upgrade: 'websocket' } }), s.env);
+    assert.equal((await ws('?name=x')).status, 401);
+    assert.equal((await ws(`?token=${token}x&name=x`)).status, 401);
+    const ok = await ws(`?token=${token}&name=${encodeURIComponent('一楼中控屏')}`);
+    assert.equal(ok.status, 200);
+    assert.equal(s.relay.connects.length, 1);
+    assert.equal(new URL(s.relay.connects[0].url).searchParams.get('name'), '一楼中控屏');
+    const notWs = await s.app.fetch(new Request(`https://api.example/api/relay?token=${token}`), s.env);
+    assert.equal(notWs.status, 426);
   });
 });

@@ -27,6 +27,9 @@ class RemoteAdapter implements DeviceAdapter {
   @override
   void setToken(String? token) => _token = token;
 
+  /// 当前登录的 token（家里中转连服务器时用）
+  String? get token => _token;
+
   /// 只在本机检查格式，不联网：打开 App 时不用等网络。
   /// token 真的失效时，读状态会收到 401，自动回到登录页。
   @override

@@ -8,6 +8,7 @@
  *   POST /api/command         下发指令（开关、关灯、空调、电视、电脑开机）
  *   GET  /setup               安装时用的网页：输入密码，列出所有设备编号
  *   GET  /api/setup/devices   安装时用：列出涂鸦账号下的所有设备和红外遥控，方便填 devices.json
+ *   GET  /api/relay           家里中控屏连上来当中转（WebSocket），见 relay.ts
  *
  * 涂鸦密钥只在这里（Cloudflare 的 Secrets），绝不下发给 App。
  */
@@ -25,6 +26,7 @@ import type {
   TvDevice,
   TvKey,
 } from '../../shared/types.ts';
+import { RelayOfflineError, RelayTimeoutError, relayFetch, relayStub } from './relay.ts';
 import { type FetchFn, hmacHex, TuyaClient, TuyaError } from './tuya.ts';
 
 export interface Env {
@@ -35,6 +37,10 @@ export interface Env {
   APP_PASSWORD?: string;
   /** 保存空调 / 电视最后一次指令（红外读不到实际状态）。没绑定时只存在内存里 */
   STATE?: KVNamespace;
+  /** "true"：通过家里的中控屏连涂鸦（涂鸦中国数据中心不接受国外 IP） */
+  TUYA_VIA_RELAY?: string;
+  /** 家里中转用的 Durable Object */
+  RELAY?: DurableObjectNamespace;
 }
 
 export interface Deps {
@@ -44,7 +50,7 @@ export interface Deps {
 }
 
 /** 状态缓存几毫秒：几块屏幕同时轮询时，只问涂鸦一次 */
-const STATES_TTL = 3000;
+const STATES_TTL = 4000;
 /** 登录有效期：400 天（中控屏一直保持登录） */
 const TOKEN_DAYS = 400;
 
@@ -138,6 +144,8 @@ function chunk<T>(list: T[], size: number): T[][] {
 
 const filled = (s: string | undefined): s is string => typeof s === 'string' && s.trim() !== '';
 
+const viaRelay = (env: Env) => env.TUYA_VIA_RELAY === 'true';
+
 // ---------------------------------------------------------------- App
 
 export function createApp(home: HomeConfig, deps: Deps = {}) {
@@ -152,9 +160,14 @@ export function createApp(home: HomeConfig, deps: Deps = {}) {
     if (!filled(env.TUYA_CLIENT_ID) || !filled(env.TUYA_CLIENT_SECRET)) {
       throw new HttpError(503, '服务器还没设置涂鸦密钥（TUYA_CLIENT_ID / TUYA_CLIENT_SECRET）');
     }
+    let fetchFn: FetchFn = deps.fetch ?? fetch;
+    if (viaRelay(env)) {
+      if (!env.RELAY) throw new HttpError(503, '服务器设置不完整：缺少中转（RELAY）');
+      fetchFn = relayFetch(env.RELAY);
+    }
     return new TuyaClient(
       { baseUrl: env.TUYA_BASE_URL || 'https://openapi.tuyacn.com', clientId: env.TUYA_CLIENT_ID, secret: env.TUYA_CLIENT_SECRET },
-      deps.fetch ?? fetch,
+      fetchFn,
       now,
     );
   }
@@ -169,9 +182,10 @@ export function createApp(home: HomeConfig, deps: Deps = {}) {
     return `${iat}.${await hmacHex(tokenKey(env), `v1.${iat}`)}`;
   }
 
-  async function checkToken(req: Request, env: Env): Promise<void> {
+  async function checkToken(req: Request, env: Env, allowQuery = false): Promise<void> {
     const auth = req.headers.get('Authorization') ?? '';
-    const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+    let token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+    if (!token && allowQuery) token = new URL(req.url).searchParams.get('token') ?? '';
     const [iatStr, sig] = token.split('.');
     const iat = Number(iatStr);
     if (!filled(env.APP_PASSWORD) || !Number.isFinite(iat) || !sig) throw new HttpError(401, '请先登录');
@@ -486,6 +500,18 @@ export function createApp(home: HomeConfig, deps: Deps = {}) {
     return { devices: out, tried };
   }
 
+  /** 中转状态（不用登录也能看，只给数量，不给设备名） */
+  async function relayHealth(env: Env) {
+    if (!viaRelay(env)) return { enabled: false };
+    if (!env.RELAY) return { enabled: true, online: 0, error: '缺少 RELAY 绑定' };
+    try {
+      const r = (await (await relayStub(env.RELAY).fetch('https://relay/status')).json()) as { relays: { online: boolean }[] };
+      return { enabled: true, online: r.relays.filter((x) => x.online).length };
+    } catch {
+      return { enabled: true, online: 0, error: '读取失败' };
+    }
+  }
+
   // ---------- 路由
 
   return {
@@ -511,6 +537,7 @@ export function createApp(home: HomeConfig, deps: Deps = {}) {
                 devicesWithId: home.devices.filter((d) =>
                   d.type === 'switch' || d.type === 'pc' ? filled(d.tuyaDeviceId) : filled(d.infraredId) && filled(d.remoteId),
                 ).length,
+                relay: await relayHealth(env),
               },
               200,
               h,
@@ -534,12 +561,24 @@ export function createApp(home: HomeConfig, deps: Deps = {}) {
           case 'GET /api/setup/devices':
             await checkToken(req, env);
             return json(await setupDevices(env), 200, h);
+          case 'GET /api/relay': {
+            // 中控屏的 WebSocket 不一定能带请求头，所以也接受 ?token=
+            await checkToken(req, env, true);
+            if (!env.RELAY) throw new HttpError(503, '服务器没有开启中转');
+            if (req.headers.get('Upgrade')?.toLowerCase() !== 'websocket') throw new HttpError(426, '需要 WebSocket');
+            const name = new URL(req.url).searchParams.get('name') ?? '';
+            return relayStub(env.RELAY).fetch(new Request(`https://relay/connect?name=${encodeURIComponent(name)}`, req));
+          }
           default:
             return json({ error: '找不到这个接口' }, 404, h);
         }
       } catch (e) {
         if (e instanceof HttpError) return json({ error: e.message }, e.status, h);
         if (e instanceof TuyaError) return json({ error: `涂鸦接口出错：${e.message}（${e.code}）`, tuyaCode: e.code }, 502, h);
+        if (e instanceof RelayOfflineError) {
+          return json({ error: '家里的中转设备不在线：请确认家里的中控屏开着「我的家」App、连着 Wi-Fi', relay: 'offline' }, 503, h);
+        }
+        if (e instanceof RelayTimeoutError) return json({ error: '家里的中转设备没有及时回应，请稍后再试', relay: 'timeout' }, 504, h);
         console.error(e);
         return json({ error: '服务器出错了' }, 500, h);
       }

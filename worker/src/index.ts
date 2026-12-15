@@ -8,6 +8,8 @@ import { createApp, type Env } from './app.ts';
 
 // 家里中转用的 Durable Object（见 relay.ts）
 export { RelayDO } from './relay.ts';
+// 防猜密码用的 Durable Object（见 guard.ts）
+export { LoginGuardDO } from './guard.ts';
 
 const app = createApp(home as HomeConfig);
 

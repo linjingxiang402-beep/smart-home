@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
 import type { HomeConfig } from '../../shared/types.ts';
 import { createApp, type Env } from '../src/app.ts';
+import { handleGuard, LoginGuard } from '../src/guard.ts';
 import { RelayHub } from '../src/relay.ts';
 import { buildUrl, hmacHex, resetTokenCache, sha256Hex } from '../src/tuya.ts';
 
@@ -192,6 +193,42 @@ describe('登录', () => {
     const token = await s.login();
     s.env.APP_PASSWORD = '新密码';
     assert.equal((await s.call('GET', '/api/session', undefined, token)).status, 401);
+  });
+
+  it('密码错太多次暂时锁住登录；锁住时密码对了也不行，已经登录的设备照常能用', async () => {
+    const s = setup();
+    const token = await s.login();
+    const msgs: string[] = [];
+    for (let i = 0; i < 10; i++) msgs.push((await s.call('POST', '/api/login', { password: '猜' + i })).data.error);
+    assert.equal(msgs[0], '密码不对');
+    assert.match(msgs[7], /再错 2 次会暂时锁住登录/);
+    assert.match(msgs[9], /登录已暂时锁住，请 30 分钟后再试/);
+    const locked = await s.call('POST', '/api/login', { password: PASSWORD });
+    assert.equal(locked.status, 429);
+    assert.match(locked.data.error, /暂时不能登录.*已经登录的设备照常能用/);
+    assert.equal((await s.call('GET', '/api/session', undefined, token)).status, 200);
+    // 30 分钟后能登录，登录成功后计数清零
+    s.clock.t += 31 * 60 * 1000;
+    assert.equal((await s.call('POST', '/api/login', { password: PASSWORD })).status, 200);
+    assert.equal((await s.call('POST', '/api/login', { password: '又错' })).data.error, '密码不对');
+  });
+
+  it('绑定了 GUARD 时用 Durable Object 计数（几台设备共用一个计数）', async () => {
+    const s = setup();
+    const guard = new LoginGuard();
+    let hits = 0;
+    s.env.GUARD = {
+      idFromName: (n: string) => n,
+      get: () => ({
+        fetch: async (url: string, init?: RequestInit) => {
+          hits++;
+          return handleGuard(guard, new Request(url, init), s.clock.t);
+        },
+      }),
+    } as unknown as DurableObjectNamespace;
+    for (let i = 0; i < 10; i++) await s.call('POST', '/api/login', { password: 'x' });
+    assert.equal((await s.call('POST', '/api/login', { password: PASSWORD })).status, 429);
+    assert.equal(hits, 11);
   });
 
   it('没设置密码时提示', async () => {

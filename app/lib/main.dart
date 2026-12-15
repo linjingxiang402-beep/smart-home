@@ -11,6 +11,7 @@ import 'ui/home_screen.dart';
 import 'ui/login_screen.dart';
 import 'ui/theme.dart';
 import 'ui/widgets/basics.dart';
+import 'wallpaper/wallpaper.dart';
 
 const _tokenKey = 'auth-token';
 const _serverKey = 'server-url';
@@ -43,6 +44,8 @@ Future<void> main() async {
     return;
   }
   final settings = await SettingsStore.load();
+  final wallpaper = WallpaperStore();
+  await wallpaper.load();
   final prefs = await SharedPreferences.getInstance();
   final serverUrl = normalizeServerUrl(prefs.getString(_serverKey) ?? defaultServerUrl);
   final adapter = await createAdapter(serverUrl);
@@ -50,7 +53,16 @@ Future<void> main() async {
   if (token != null && !await adapter.checkToken(token)) token = null;
   adapter.setToken(token);
 
-  runApp(App(adapter: adapter, serverUrl: serverUrl, settings: settings, prefs: prefs, initialToken: token));
+  runApp(
+    App(
+      adapter: adapter,
+      serverUrl: serverUrl,
+      settings: settings,
+      prefs: prefs,
+      initialToken: token,
+      wallpaper: wallpaper,
+    ),
+  );
 }
 
 class App extends StatefulWidget {
@@ -61,12 +73,16 @@ class App extends StatefulWidget {
     required this.settings,
     required this.prefs,
     this.initialToken,
+    this.wallpaper,
   });
   final DeviceAdapter adapter;
   final String serverUrl;
   final SettingsStore settings;
   final SharedPreferences prefs;
   final String? initialToken;
+
+  /// 自定义背景图；不传就用默认背景（测试里）
+  final WallpaperStore? wallpaper;
 
   @override
   State<App> createState() => _AppState();
@@ -76,6 +92,7 @@ class _AppState extends State<App> {
   late String? _token = widget.initialToken;
   late DeviceAdapter _adapter = widget.adapter;
   late String _server = widget.serverUrl;
+  late final WallpaperStore _wallpaper = widget.wallpaper ?? WallpaperStore();
 
   Future<void> _login(String password, bool remember, String server) async {
     server = normalizeServerUrl(server);
@@ -106,33 +123,36 @@ class _AppState extends State<App> {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: widget.settings,
-      builder: (context, _) => MaterialApp(
-        title: '我的家',
-        debugShowCheckedModeBanner: false,
-        theme: buildTheme(),
-        locale: const Locale('zh', 'CN'),
-        supportedLocales: const [Locale('zh', 'CN')],
-        localizationsDelegates: GlobalMaterialLocalizations.delegates,
-        // 中控屏模式：整个界面（包括对话框）放大一号
-        builder: (context, child) => UiScale(scale: widget.settings.value.kiosk ? _kioskScale : 1, child: child!),
-        home: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 450),
-          switchInCurve: Motion.ease,
-          switchOutCurve: Motion.std,
-          transitionBuilder: (child, a) => FadeTransition(
-            opacity: a,
-            child: ScaleTransition(scale: Tween(begin: 0.98, end: 1.0).animate(a), child: child),
+    return WallpaperScope(
+      store: _wallpaper,
+      child: ListenableBuilder(
+        listenable: widget.settings,
+        builder: (context, _) => MaterialApp(
+          title: '我的家',
+          debugShowCheckedModeBanner: false,
+          theme: buildTheme(),
+          locale: const Locale('zh', 'CN'),
+          supportedLocales: const [Locale('zh', 'CN')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          // 中控屏模式：整个界面（包括对话框）放大一号
+          builder: (context, child) => UiScale(scale: widget.settings.value.kiosk ? _kioskScale : 1, child: child!),
+          home: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 450),
+            switchInCurve: Motion.ease,
+            switchOutCurve: Motion.std,
+            transitionBuilder: (child, a) => FadeTransition(
+              opacity: a,
+              child: ScaleTransition(scale: Tween(begin: 0.98, end: 1.0).animate(a), child: child),
+            ),
+            child: _token == null
+                ? LoginScreen(key: const ValueKey('login'), serverUrl: _server, onLogin: _login)
+                : HomeScreen(
+                    key: ValueKey('home:$_server'),
+                    adapter: _adapter,
+                    settings: widget.settings,
+                    onLogout: _logout,
+                  ),
           ),
-          child: _token == null
-              ? LoginScreen(key: const ValueKey('login'), serverUrl: _server, onLogin: _login)
-              : HomeScreen(
-                  key: ValueKey('home:$_server'),
-                  adapter: _adapter,
-                  settings: widget.settings,
-                  onLogout: _logout,
-                ),
         ),
       ),
     );

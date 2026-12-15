@@ -7,6 +7,7 @@ import '../config.dart';
 import '../platform.dart';
 import '../relay/relay.dart';
 import '../settings.dart';
+import '../wallpaper/wallpaper.dart';
 import 'theme.dart';
 import 'widgets/basics.dart';
 import 'widgets/controls.dart';
@@ -85,6 +86,7 @@ class SettingsDialog extends StatelessWidget {
               ],
             ),
           ),
+          const _Section(child: _WallpaperSection()),
           _Section(
             child: _Label(
               '屏幕常亮',
@@ -282,6 +284,107 @@ class _RelayStatusLineState extends State<_RelayStatusLine> {
     return Padding(
       padding: const EdgeInsets.only(top: 4),
       child: Text(lines.join('　'), style: TextStyle(color: color, fontSize: 14)),
+    );
+  }
+}
+
+/// 背景图：从相册选一张照片（比如风景照），调亮度和模糊程度；只对这台设备生效
+class _WallpaperSection extends StatefulWidget {
+  const _WallpaperSection();
+
+  @override
+  State<_WallpaperSection> createState() => _WallpaperSectionState();
+}
+
+class _WallpaperSectionState extends State<_WallpaperSection> {
+  bool _busy = false;
+  String? _error;
+
+  Future<void> _pick(WallpaperStore w) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final err = await w.pick();
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _error = err;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final w = WallpaperScope.maybeOf(context);
+    if (w == null) return const SizedBox.shrink();
+    final bytes = w.bytes;
+    Widget levels(String title, BgLevel value, String Function(BgLevel) label, ValueChanged<BgLevel> onTap) => Padding(
+      padding: const EdgeInsets.only(top: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: const TextStyle(fontSize: 14, color: C.muted)),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final v in BgLevel.values) ChoiceChipX(label: label(v), selected: value == v, onTap: () => onTap(v)),
+            ],
+          ),
+        ],
+      ),
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const _Label('背景图', '可以换成自己的照片，比如风景照。照片会模糊、压暗一点，保证字看得清；只对这台设备生效'),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // 小预览
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: SizedBox(
+                width: 64,
+                height: 108,
+                child: bytes != null
+                    ? Image(
+                        image: ResizeImage(MemoryImage(bytes), width: 256, height: 256, policy: ResizeImagePolicy.fit),
+                        fit: BoxFit.cover,
+                        gaplessPlayback: true,
+                      )
+                    : const Background(),
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  AppButton(
+                    label: _busy ? '正在打开相册…' : (bytes == null ? '从相册选一张' : '换一张'),
+                    icon: Icons.photo_library_outlined,
+                    onPressed: _busy ? null : () => _pick(w),
+                  ),
+                  if (bytes != null) ...[
+                    const SizedBox(height: 8),
+                    AppButton(label: '换回默认背景', onPressed: _busy ? null : w.clear),
+                  ],
+                  if (_error != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(_error!, style: const TextStyle(color: C.danger, fontSize: 13)),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        levels('背景亮度', w.dim, (v) => v.dimLabel, w.setDim),
+        levels('模糊程度', w.blur, (v) => v.blurLabel, w.setBlur),
+      ],
     );
   }
 }

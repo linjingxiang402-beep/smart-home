@@ -51,7 +51,7 @@ class AppDialog extends StatelessWidget {
               type: MaterialType.transparency,
               child: Container(
                 decoration: BoxDecoration(
-                  color: const Color(0xF0242636),
+                  color: const Color(0xF2262628),
                   borderRadius: BorderRadius.circular(R.card),
                   border: Border.all(color: C.glassLine),
                   boxShadow: const [BoxShadow(color: Color(0x80000000), blurRadius: 60, offset: Offset(0, 20))],

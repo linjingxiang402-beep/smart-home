@@ -105,7 +105,7 @@ class _ToastViewState extends State<_ToastView> with SingleTickerProviderStateMi
               margin: const EdgeInsets.only(top: 8),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               decoration: BoxDecoration(
-                color: const Color(0xF2242636),
+                color: const Color(0xF2262628),
                 borderRadius: BorderRadius.circular(R.sm),
                 border: Border.all(color: err ? C.danger : C.glassLine),
                 boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 24, offset: Offset(0, 6))],

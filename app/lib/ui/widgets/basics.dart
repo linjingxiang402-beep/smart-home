@@ -3,6 +3,7 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../wallpaper/wallpaper.dart';
 import '../theme.dart';
 
 /// 毛玻璃卡片的外观：半透明 + 上亮下暗的光泽 + 细边框 + 柔和阴影。
@@ -278,46 +279,68 @@ class Note extends StatelessWidget {
   );
 }
 
-/// 背景：深灰底 + 一张「画出来的」抽象壁纸（几团柔和的颜色 + 几道细线），整体模糊、压暗，
-/// 卡片是半透明的，滚动时能隐约透出后面的颜色，像毛玻璃。只画一次（RepaintBoundary），滚动和动画时不重画。
-///
-/// 换成自己的背景图：把图片放到 app/assets/wallpaper.jpg，在 pubspec.yaml 的 assets 里加上它，
-/// 然后把下面的 wallpaperAsset 改成 'assets/wallpaper.jpg'。图片会整体模糊一次并压暗。
-const String? wallpaperAsset = null;
-
+/// 背景：深灰底 + 一张图，整体模糊、压暗。卡片是半透明的，滚动时能隐约透出后面的颜色，像毛玻璃。
+/// 图默认是「画出来的」抽象壁纸；在设置 → 背景图 里可以换成自己的照片（每台设备各自保存）。
+/// 只画一次（RepaintBoundary），滚动和动画时不重画。
 class Background extends StatelessWidget {
   const Background({super.key});
 
+  static const _blurSigma = {BgLevel.low: 6.0, BgLevel.mid: 14.0, BgLevel.high: 28.0};
+  // 照片往往比默认背景亮，压暗多一点，保证白字看得清
+  static const _dimAlpha = {BgLevel.low: 0x66, BgLevel.mid: 0x8C, BgLevel.high: 0xB3};
+
   @override
-  Widget build(BuildContext context) => RepaintBoundary(
-    child: Stack(
-      fit: StackFit.expand,
-      children: [
-        const DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(begin: Alignment(-0.6, -1), end: Alignment(0.6, 1), colors: [C.bg1, C.bg2, C.bg3]),
+  Widget build(BuildContext context) {
+    final w = WallpaperScope.maybeOf(context);
+    final bytes = w?.bytes;
+    final level = w?.dim ?? BgLevel.mid;
+    final sigma = _blurSigma[w?.blur ?? BgLevel.mid]!;
+    return RepaintBoundary(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment(-0.6, -1),
+                end: Alignment(0.6, 1),
+                colors: [C.bg1, C.bg2, C.bg3],
+              ),
+            ),
           ),
-        ),
-        if (wallpaperAsset != null)
-          ImageFiltered(
-            imageFilter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-            child: Transform.scale(scale: 1.08, child: Image.asset(wallpaperAsset!, fit: BoxFit.cover)),
-          )
-        else ...[
-          ImageFiltered(
-            imageFilter: ImageFilter.blur(sigmaX: 50, sigmaY: 50, tileMode: TileMode.decal),
-            child: const CustomPaint(painter: _BlobsPainter()),
-          ),
-          ImageFiltered(
-            imageFilter: ImageFilter.blur(sigmaX: 2.5, sigmaY: 2.5, tileMode: TileMode.decal),
-            child: const CustomPaint(painter: _LinesPainter()),
+          if (bytes != null)
+            ImageFiltered(
+              imageFilter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+              // 放大一点，免得模糊后边缘发黑；解码时缩小，省内存
+              child: Transform.scale(
+                scale: 1.06,
+                child: Image(
+                  image: ResizeImage(MemoryImage(bytes), width: 1440, height: 1440, policy: ResizeImagePolicy.fit),
+                  fit: BoxFit.cover,
+                  gaplessPlayback: true,
+                  errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                ),
+              ),
+            )
+          else ...[
+            ImageFiltered(
+              imageFilter: ImageFilter.blur(sigmaX: 50, sigmaY: 50, tileMode: TileMode.decal),
+              child: const CustomPaint(painter: _BlobsPainter()),
+            ),
+            ImageFiltered(
+              imageFilter: ImageFilter.blur(sigmaX: sigma / 5, sigmaY: sigma / 5, tileMode: TileMode.decal),
+              child: const CustomPaint(painter: _LinesPainter()),
+            ),
+          ],
+          // 压暗，保证文字看得清
+          AnimatedContainer(
+            duration: Motion.color,
+            color: C.bg1.withAlpha(bytes != null ? _dimAlpha[level]! : _dimAlpha[level]! - 0x18),
           ),
         ],
-        // 压暗，保证文字看得清
-        const ColoredBox(color: Color(0x8C121213)),
-      ],
-    ),
-  );
+      ),
+    );
+  }
 }
 
 /// 几团大色块：灰玫瑰、灰蓝、暖沙色，模糊后像一张失焦的照片

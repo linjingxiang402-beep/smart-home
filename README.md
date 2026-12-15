@@ -33,7 +33,7 @@
 - 空调：电源和五种模式一排按钮，温度用「− / +」调；关着的时候点某个模式就会用这个模式开机
 - 问候语后面的称呼可以在设置里填（例如「爸妈」），每台设备分开保存
 
-**换背景图（App）**：把图片放到 `app/assets/wallpaper.jpg`，在 `app/pubspec.yaml` 的 `assets:` 下加一行 `- assets/wallpaper.jpg`，再把 `app/lib/ui/widgets/basics.dart` 里的 `wallpaperAsset` 改成 `'assets/wallpaper.jpg'`。
+**换背景图（App）**：打开 **设置 → 背景图 → 从相册选一张**（比如风景照），还能调「背景亮度」和「模糊程度」。每台设备各自保存，爸妈的中控屏要在中控屏上设置。
 
 **换背景图（网页版）**：把图片放到 `web/public/wallpaper.jpg`，然后把 `web/src/styles.css` 开头的 `--wallpaper` 改成：
 

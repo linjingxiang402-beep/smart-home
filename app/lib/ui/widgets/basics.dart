@@ -22,7 +22,7 @@ BoxDecoration glassDecoration({
   ),
   borderRadius: BorderRadius.circular(radius),
   border: Border.all(color: border),
-  boxShadow: shadow ? const [BoxShadow(color: Color(0x29000000), blurRadius: 28, offset: Offset(0, 8))] : null,
+  boxShadow: shadow ? const [BoxShadow(color: Color(0x1F000000), blurRadius: 16, offset: Offset(0, 4))] : null,
 );
 
 class Glass extends StatelessWidget {
@@ -60,9 +60,10 @@ class GlassCard extends StatelessWidget {
         curve: Motion.std,
         padding: const EdgeInsets.all(14),
         decoration: glassDecoration(
-          top: t == null ? C.glassTop : t.withValues(alpha: 0.15),
-          bottom: t == null ? C.glass : t.withValues(alpha: 0.09),
-          border: t == null ? C.glassLine : t.withValues(alpha: 0.28),
+          // 开着时卡片还是灰的，只有边框带一点点颜色
+          top: t == null ? C.glassTop : Color.alphaBlend(t.withValues(alpha: 0.03), C.glassTop),
+          bottom: t == null ? C.glass : Color.alphaBlend(t.withValues(alpha: 0.02), C.glass),
+          border: t == null ? C.glassLine : t.withValues(alpha: 0.14),
         ),
         child: child,
       ),
@@ -277,9 +278,10 @@ class Note extends StatelessWidget {
   );
 }
 
-/// 背景：深色渐变 + 三团柔和的彩色光。只画一次（RepaintBoundary），滚动和动画时不重画。
+/// 背景：深灰底 + 一张「画出来的」抽象壁纸（几团柔和的颜色 + 几道细线），整体模糊、压暗，
+/// 卡片是半透明的，滚动时能隐约透出后面的颜色，像毛玻璃。只画一次（RepaintBoundary），滚动和动画时不重画。
 ///
-/// 换背景图：把图片放到 app/assets/wallpaper.jpg，在 pubspec.yaml 的 assets 里加上它，
+/// 换成自己的背景图：把图片放到 app/assets/wallpaper.jpg，在 pubspec.yaml 的 assets 里加上它，
 /// 然后把下面的 wallpaperAsset 改成 'assets/wallpaper.jpg'。图片会整体模糊一次并压暗。
 const String? wallpaperAsset = null;
 
@@ -287,46 +289,84 @@ class Background extends StatelessWidget {
   const Background({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    Widget glow(Alignment at, Color color) => Positioned.fill(
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: RadialGradient(
-            center: at,
-            radius: 1.1,
-            colors: [color, color.withValues(alpha: 0)],
-            stops: const [0, 0.6],
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        const DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(begin: Alignment(-0.6, -1), end: Alignment(0.6, 1), colors: [C.bg1, C.bg2, C.bg3]),
           ),
         ),
-      ),
-    );
-    return RepaintBoundary(
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          const DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment(-0.6, -1),
-                end: Alignment(0.6, 1),
-                colors: [C.bg1, C.bg2, C.bg3],
-              ),
-            ),
+        if (wallpaperAsset != null)
+          ImageFiltered(
+            imageFilter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+            child: Transform.scale(scale: 1.08, child: Image.asset(wallpaperAsset!, fit: BoxFit.cover)),
+          )
+        else ...[
+          ImageFiltered(
+            imageFilter: ImageFilter.blur(sigmaX: 50, sigmaY: 50, tileMode: TileMode.decal),
+            child: const CustomPaint(painter: _BlobsPainter()),
           ),
-          glow(const Alignment(-0.8, -1.2), const Color(0x29F7C59F)),
-          glow(const Alignment(1, -0.4), const Color(0x246CB8FF)),
-          glow(const Alignment(-0.4, 1.2), const Color(0x24B9A2FF)),
-          if (wallpaperAsset != null) ...[
-            ImageFiltered(
-              imageFilter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-              child: Transform.scale(scale: 1.08, child: Image.asset(wallpaperAsset!, fit: BoxFit.cover)),
-            ),
-            const ColoredBox(color: Color(0x800A0C14)),
-          ],
+          ImageFiltered(
+            imageFilter: ImageFilter.blur(sigmaX: 2.5, sigmaY: 2.5, tileMode: TileMode.decal),
+            child: const CustomPaint(painter: _LinesPainter()),
+          ),
         ],
-      ),
-    );
+        // 压暗，保证文字看得清
+        const ColoredBox(color: Color(0x8C121213)),
+      ],
+    ),
+  );
+}
+
+/// 几团大色块：灰玫瑰、灰蓝、暖沙色，模糊后像一张失焦的照片
+class _BlobsPainter extends CustomPainter {
+  const _BlobsPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height, m = w < h ? w : h;
+    void blob(double x, double y, double r, Color c) =>
+        canvas.drawCircle(Offset(w * x, h * y), m * r, Paint()..color = c);
+    blob(0.95, 0.10, 0.50, const Color(0xB3964B5A));
+    blob(0.02, 0.40, 0.55, const Color(0x8C4E5664));
+    blob(0.80, 0.66, 0.38, const Color(0x8C8E3F4E));
+    blob(0.30, 0.95, 0.50, const Color(0x66595A62));
+    blob(0.50, 0.28, 0.28, const Color(0x59BDB8BC));
+    blob(0.15, 0.75, 0.22, const Color(0x40BDB8BC));
   }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+/// 几道细细的斜线和弧线，像插画里的线稿，让玻璃后面有点「东西」
+class _LinesPainter extends CustomPainter {
+  const _LinesPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    final p = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..color = const Color(0x40FFFFFF);
+    void curve(List<double> pts, double width) {
+      final path = Path()..moveTo(w * pts[0], h * pts[1]);
+      path.cubicTo(w * pts[2], h * pts[3], w * pts[4], h * pts[5], w * pts[6], h * pts[7]);
+      canvas.drawPath(path, p..strokeWidth = width);
+    }
+
+    curve([-0.1, 0.18, 0.3, 0.05, 0.6, 0.35, 1.1, 0.22], 2.2);
+    curve([0.2, -0.05, 0.35, 0.3, 0.15, 0.55, 0.4, 0.8], 1.6);
+    curve([1.1, 0.45, 0.7, 0.5, 0.6, 0.75, 0.85, 1.05], 2.4);
+    curve([-0.1, 0.7, 0.25, 0.62, 0.45, 0.9, 0.7, 0.85], 1.4);
+    curve([0.6, -0.05, 0.75, 0.15, 0.95, 0.1, 1.1, 0.35], 1.2);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 /// 整个界面按比例放大（中控屏模式字和按钮都大一号）。

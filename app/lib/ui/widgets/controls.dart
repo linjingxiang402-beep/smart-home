@@ -145,16 +145,9 @@ class _OnOffSwitchState extends State<OnOffSwitch> with SingleTickerProviderStat
                               curve: Motion.std,
                               child: DecoratedBox(
                                 decoration: BoxDecoration(
-                                  color: Color.lerp(const Color(0x29FFFFFF), C.warm, k),
-                                  borderRadius: BorderRadius.circular(13),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: const Color(0xB3F7C59F).withValues(alpha: 0.7 * k),
-                                      blurRadius: 18,
-                                      spreadRadius: -4,
-                                      offset: const Offset(0, 4),
-                                    ),
-                                  ],
+                                  // 关着是浅灰滑块，开着变成琥珀色；不发光，干净一点
+                                  color: Color.lerp(const Color(0x47FFFFFF), C.warm, k),
+                                  borderRadius: BorderRadius.circular(11),
                                 ),
                               ),
                             ),
@@ -542,16 +535,10 @@ class CardHead extends StatelessWidget {
             curve: Motion.std,
             width: 44,
             height: 44,
+            // 圆形图标底：关着是灰的，开着变成淡淡的同色
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: active ? const Color(0x1FFFFFFF) : const Color(0x14FFFFFF),
-              boxShadow: [
-                BoxShadow(
-                  color: active ? color.withValues(alpha: 0.85) : color.withValues(alpha: 0),
-                  blurRadius: 18,
-                  spreadRadius: -4,
-                ),
-              ],
+              color: active ? color.withValues(alpha: 0.2) : const Color(0x1AFFFFFF),
             ),
             child: AnimatedFg(color: active ? color : C.muted, child: Icon(icon, size: 22)),
           ),
@@ -673,7 +660,7 @@ class ChoiceChipX extends StatelessWidget {
       constraints: const BoxConstraints(minHeight: 44),
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
       decoration: BoxDecoration(
-        color: selected ? const Color(0x336CB8FF) : C.chip,
+        color: selected ? const Color(0x334FA3E3) : C.chip,
         borderRadius: BorderRadius.circular(32),
         border: Border.all(color: selected ? C.cool : C.glassLine),
       ),

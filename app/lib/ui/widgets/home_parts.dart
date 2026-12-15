@@ -40,12 +40,12 @@ class TopBar extends StatelessWidget {
     return Container(
       padding: EdgeInsets.fromLTRB(16 + mq.padding.left, 10 + mq.padding.top, 16 + mq.padding.right, 10),
       decoration: const BoxDecoration(
-        color: Color(0xDB10131E),
+        color: Color(0xF0222224),
         border: Border(bottom: BorderSide(color: C.glassLine)),
       ),
       child: Row(
         children: [
-          const Icon(Icons.home_outlined, color: C.warm, size: 24),
+          const Icon(Icons.home_outlined, color: C.text, size: 24),
           const SizedBox(width: 8),
           const Expanded(
             child: Text(
@@ -107,7 +107,7 @@ class _BarButton extends StatelessWidget {
           decoration: BoxDecoration(
             color: hover && onTap != null ? C.chipHover : C.chip,
             borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: accent ? const Color(0x66F7C59F) : C.glassLine),
+            border: Border.all(color: accent ? const Color(0x55FFC56E) : C.glassLine),
           ),
           child: child,
         ),
@@ -214,7 +214,7 @@ class SyncStatus extends StatelessWidget {
           Container(
             margin: const EdgeInsets.only(right: 6),
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-            decoration: BoxDecoration(color: const Color(0x24F7C59F), borderRadius: BorderRadius.circular(6)),
+            decoration: BoxDecoration(color: const Color(0x24FFC56E), borderRadius: BorderRadius.circular(6)),
             child: const Text(
               '模拟',
               style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: C.warm),
@@ -401,7 +401,7 @@ class FloorTabs extends StatelessWidget {
                                             margin: const EdgeInsets.only(left: 6),
                                             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                                             decoration: BoxDecoration(
-                                              color: const Color(0x2E6CB8FF),
+                                              color: const Color(0x2E4FA3E3),
                                               borderRadius: BorderRadius.circular(6),
                                             ),
                                             child: const Text(

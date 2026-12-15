@@ -30,6 +30,15 @@ binding = "STATE"
 name = "RELAY"
 class_name = "RelayDO"
 
+# 防猜密码：密码错太多次暂时锁住登录（见 src/guard.ts）
+[[durable_objects.bindings]]
+name = "GUARD"
+class_name = "LoginGuardDO"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["RelayDO"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["LoginGuardDO"]

@@ -26,6 +26,7 @@ import type {
   TvDevice,
   TvKey,
 } from '../../shared/types.ts';
+import { type AttemptResult, guardStub, LoginGuard } from './guard.ts';
 import { RelayOfflineError, RelayTimeoutError, relayFetch, relayStub } from './relay.ts';
 import { type FetchFn, hmacHex, TuyaClient, TuyaError } from './tuya.ts';
 
@@ -41,6 +42,8 @@ export interface Env {
   TUYA_VIA_RELAY?: string;
   /** 家里中转用的 Durable Object */
   RELAY?: DurableObjectNamespace;
+  /** 防猜密码计数用的 Durable Object（没绑定时退回到内存计数） */
+  GUARD?: DurableObjectNamespace;
 }
 
 export interface Deps {
@@ -193,14 +196,45 @@ export function createApp(home: HomeConfig, deps: Deps = {}) {
     if (!safeEqual(sig, await hmacHex(tokenKey(env), `v1.${iat}`))) throw new HttpError(401, '登录已失效，请重新登录');
   }
 
+  // ---------- 防猜密码（见 guard.ts）
+
+  const memGuard = new LoginGuard();
+
+  async function guardCall(env: Env, action: 'attempt' | 'success'): Promise<AttemptResult> {
+    if (!env.GUARD) {
+      if (action === 'success') {
+        memGuard.success();
+        return { ok: true, left: 0 };
+      }
+      return memGuard.attempt(now());
+    }
+    const r = await guardStub(env.GUARD).fetch(`https://guard/${action}`, { method: 'POST' });
+    return (await r.json()) as AttemptResult;
+  }
+
+  const duration = (ms: number) => {
+    const m = Math.ceil(ms / 60000);
+    return m < 60 ? `${m} 分钟` : `${Math.ceil(m / 60)} 小时`;
+  };
+
   async function login(req: Request, env: Env) {
     if (!filled(env.APP_PASSWORD)) throw new HttpError(503, '服务器还没设置登录密码（APP_PASSWORD）');
     const body = (await req.json().catch(() => null)) as { password?: unknown } | null;
     const password = typeof body?.password === 'string' ? body.password : '';
+    const g = await guardCall(env, 'attempt');
+    if (!g.ok) {
+      throw new HttpError(
+        429,
+        `密码错的次数太多，为了安全暂时不能登录，请 ${duration(g.retryAfterMs)}后再试（已经登录的设备照常能用）`,
+      );
+    }
     if (!safeEqual(password, env.APP_PASSWORD)) {
       await sleep(800); // 放慢猜密码
+      if (g.lockMs) throw new HttpError(401, `密码不对。错的次数太多，登录已暂时锁住，请 ${duration(g.lockMs)}后再试`);
+      if (g.left <= 3) throw new HttpError(401, `密码不对（再错 ${g.left} 次会暂时锁住登录）`);
       throw new HttpError(401, '密码不对');
     }
+    await guardCall(env, 'success');
     return { token: await issueToken(env) };
   }
 

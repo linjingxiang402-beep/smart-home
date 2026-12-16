@@ -17,6 +17,11 @@ on:
       - 'shared/**'
       - '.github/workflows/build.yml'
   workflow_dispatch:
+    inputs:
+      ios_runner:
+        description: 'iOS 用哪种 Mac（留空 = 默认的 Apple 芯片 macos-latest；排不到机器时可以填 macos-15-intel）'
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -170,7 +175,8 @@ jobs:
     needs: check
     # 默认用 GitHub 的 Apple 芯片 macOS 机器（Intel 的 macos-15-intel 现在经常分配不到机器）；
     # 想换，在仓库 Settings → Secrets and variables → Actions → Variables 里加 IOS_RUNNER，填机器类型
-    runs-on: ${{ vars.IOS_RUNNER || 'macos-latest' }}
+    # 手动运行时可以临时指定（GitHub 的 Apple 芯片 Mac 有时排不到机器）
+    runs-on: ${{ inputs.ios_runner || vars.IOS_RUNNER || 'macos-latest' }}
     env:
       VERSION: ${{ needs.check.outputs.version }}
       BUILD: ${{ github.run_number }}

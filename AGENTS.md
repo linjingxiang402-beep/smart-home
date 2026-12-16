@@ -30,7 +30,7 @@ worker/   Cloudflare Worker 服务器（TypeScript）
 shared/   App 和服务器共用
   devices.json               ★ 设备清单：楼层、房间、每个开关面板 / 红外遥控 / 插座对应的涂鸦编号
   types.ts                   设备清单的类型定义
-docs/     中文使用文档（全部步骤、连接真实设备、打包与发布）
+docs/     中文使用文档（全部步骤、电工安装说明、连接真实设备、打包与发布）
 web/      早期的网页版（React），已不再使用，可以忽略
 ```
 
